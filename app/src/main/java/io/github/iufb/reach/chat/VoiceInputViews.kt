@@ -115,6 +115,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.graphics.shapes.Morph
+import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
+import io.github.iufb.reach.ui.shapes.ReachShapes
+import io.github.iufb.reach.ui.shapes.ShapePath
+import io.github.iufb.reach.ui.shapes.drawShapePath
 
 /**
  * Запись голосового или видеокружка в поле ввода. Вид ([MicButton], [RecordingBar]) от режима
@@ -424,6 +429,19 @@ private fun BigCircle(voice: VoiceInput, ui: RecordingUi) {
         animationSpec = infiniteRepeatable(tween(BREATH_MS, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breath",
     )
+    // Expressive (ADR-0016): при записи круг перетекает в «печенье», облако — в soft burst; сила морфинга
+    // растёт с громкостью, обе фигуры медленно вращаются в разные стороны
+    val animate = rememberAnimationsEnabled()
+    val circleMorph = remember { Morph(ReachShapes.circle, ReachShapes.cookie9) }
+    val cloudMorph = remember { Morph(ReachShapes.circle, ReachShapes.softBurst) }
+    val circlePath = remember { ShapePath() }
+    val cloudPath = remember { ShapePath() }
+    val spin = rememberInfiniteTransition(label = "spin").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing)),
+        label = "spin",
+    )
     val colors = ReachTheme.colors
     val sendMode = recording?.locked == true || state is RecorderState.Recorded
     Box(
@@ -435,13 +453,16 @@ private fun BigCircle(voice: VoiceInput, ui: RecordingUi) {
             }
             .drawBehind {
                 val radius = BIG_CIRCLE.toPx() / 2 * scale.value * (1f - CANCEL_SHRINK * ui.cancelProgress)
+                val half = size.minDimension / 2f
                 val p = pulse
+                val wobble = if (animate) (COOKIE_BASE + COOKIE_LEVEL * level).coerceAtMost(1f) * p else 0f
+                val angle = if (animate) spin.value else 0f
                 if (p > 0f) {
                     // Облако: дышит само и растёт с громкостью (у кружка громкости нет — только дыхание)
                     val grow = 1f + (PULSE_BASE + PULSE_BREATH * breath.value + PULSE_LEVEL * level) * p
-                    drawCircle(colors.accent.copy(alpha = PULSE_ALPHA * p), radius * grow)
+                    drawShapePath(cloudPath.of(cloudMorph, wobble), colors.accent.copy(alpha = PULSE_ALPHA * p), radius * grow / half, -angle)
                 }
-                drawCircle(colors.accent, radius)
+                drawShapePath(circlePath.of(circleMorph, wobble), colors.accent, radius / half, angle)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -944,6 +965,10 @@ private const val PULSE_LEVEL = 0.4f
 private const val PULSE_ALPHA = 0.24f
 /** Доля пути к новой громкости за кадр. */
 private const val LEVEL_SMOOTHING = 0.2f
+/** Морфинг круга записи: доля «печенья» в тишине и прибавка на полной громкости; оборот за [SPIN_MS]. */
+private const val COOKIE_BASE = 0.55f
+private const val COOKIE_LEVEL = 0.45f
+private const val SPIN_MS = 9000
 
 /** Капсула замка: снизу на этом расстоянии от центра кнопки, над большим кругом. */
 private val LOCK_WIDTH = 40.dp
