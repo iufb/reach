@@ -71,6 +71,10 @@ import io.github.iufb.reach.ui.components.skeletonFraction
 import io.github.iufb.reach.ui.theme.CellIconColors
 import io.github.iufb.reach.ui.theme.ReachTheme
 import io.github.iufb.reach.ui.components.LoadingIndicator
+import androidx.compose.ui.graphics.Shape
+import io.github.iufb.reach.ui.ExpressiveFlags
+import io.github.iufb.reach.ui.shapes.PolygonShape
+import io.github.iufb.reach.ui.shapes.ReachShapes
 
 /**
  * Настройки как в Telegram iOS: крупная шапка с аватаром, именем и номером, ниже — сгруппированные
@@ -109,6 +113,8 @@ fun SettingsScreen(
         else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
     val colors = ReachTheme.colors
+    // Фигуры Expressive у плашек иконок (#468, ADR-0016) — только при включённом флаге
+    val shapes = if (ExpressiveFlags.settingsShapes) SettingsShapes else null
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + TopBarHeight
@@ -144,7 +150,11 @@ fun SettingsScreen(
                                 GroupedCell(
                                     stringResource(if (me.hasPhoto) R.string.settings_photo_edit else R.string.settings_photo_set),
                                     onClick = pickOrEditPhoto,
-                                    icon = { CellIcon(painterResource(R.drawable.ic_photo), colors.accent) },
+                                    icon = {
+                                        val shape = shapes?.photo
+                                        if (shape != null) CellIcon(painterResource(R.drawable.ic_photo), colors.accent, shape = shape)
+                                        else CellIcon(painterResource(R.drawable.ic_photo), colors.accent)
+                                    },
                                     accent = true,
                                     chevron = false,
                                     divider = false,
@@ -157,6 +167,7 @@ fun SettingsScreen(
                                     onOpenFont?.let { SettingsLink(R.string.font_title, R.drawable.ic_text, CellIconColors.Blue, it, textFont ?: INTER) },
                                     onOpenLanguage?.let { SettingsLink(R.string.language_title, R.drawable.ic_globe, CellIconColors.Purple, it, language) },
                                 ),
+                                shape = shapes?.general,
                             )
                             // Приватность
                             LinkSection(
@@ -164,9 +175,10 @@ fun SettingsScreen(
                                     onOpenBlocked?.let { SettingsLink(R.string.blocked_title, R.drawable.ic_lock, CellIconColors.Gray, it) },
                                     onOpenContactSync?.let { SettingsLink(R.string.contact_sync_title, R.drawable.ic_tab_contacts, CellIconColors.Orange, it) },
                                 ),
+                                shape = shapes?.privacy,
                             )
                             onOpenComponents?.let {
-                                GroupedSection { LinkCell(SettingsLink(R.string.components_catalog, R.drawable.ic_select, CellIconColors.Purple, it), divider = false) }
+                                GroupedSection { LinkCell(SettingsLink(R.string.components_catalog, R.drawable.ic_select, CellIconColors.Purple, it), divider = false, shape = shapes?.debug) }
                             }
                             GroupedSection {
                                 GroupedCell(stringResource(R.string.logout), onClick = { confirmLogOut = true }, destructive = true, chevron = false, divider = false)
@@ -283,20 +295,28 @@ private class SettingsLink(
 
 /** Группа ссылок; пустая группа не рисуется. */
 @Composable
-private fun LinkSection(links: List<SettingsLink>) {
+private fun LinkSection(links: List<SettingsLink>, shape: Shape? = null) {
     if (links.isEmpty()) return
-    GroupedSection { links.forEachIndexed { index, link -> LinkCell(link, divider = index < links.lastIndex) } }
+    GroupedSection { links.forEachIndexed { index, link -> LinkCell(link, divider = index < links.lastIndex, shape = shape) } }
 }
 
 @Composable
-private fun LinkCell(link: SettingsLink, divider: Boolean) {
+private fun LinkCell(link: SettingsLink, divider: Boolean, shape: Shape? = null) {
     GroupedCell(
         stringResource(link.title),
         onClick = link.onClick,
-        icon = { CellIcon(painterResource(link.icon), link.color) },
+        icon = { if (shape != null) CellIcon(painterResource(link.icon), link.color, shape = shape) else CellIcon(painterResource(link.icon), link.color) },
         value = link.value,
         divider = divider,
     )
+}
+
+/** Своя фигура на каждую группу настроек (#468). */
+private object SettingsShapes {
+    val photo = PolygonShape(ReachShapes.cookie9)
+    val general = PolygonShape(ReachShapes.clover4, rotation = 45f)
+    val privacy = PolygonShape(ReachShapes.pentagon, rotation = -90f)
+    val debug = PolygonShape(ReachShapes.sunny)
 }
 
 private val HEADER_TOP = 8.dp

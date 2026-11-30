@@ -49,6 +49,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.CircleShape
 import io.github.iufb.reach.chat.MediaProgress
 import io.github.iufb.reach.chat.ProgressRing
+import androidx.compose.ui.platform.LocalContext
+import io.github.iufb.reach.ui.ExpressiveFlags
 
 /**
  * Каталог компонентов Telegram iOS (#197): то, из чего собираются экраны. В debug-сборках открывается
@@ -188,6 +190,17 @@ fun ComponentCatalogScreen(onBack: () -> Unit) {
                             MediaProgress(demo.value)
                             MediaProgress(null)
                         }
+                    }
+                }
+                item {
+                    val context = LocalContext.current
+                    GroupedSection(header = "Флаги Expressive", footer = "Включение по умолчанию решает владелец (#468).") {
+                        GroupedCell(
+                            "Фигуры у иконок настроек",
+                            onClick = { ExpressiveFlags.setSettingsShapes(context, !ExpressiveFlags.settingsShapes) },
+                            value = if (ExpressiveFlags.settingsShapes) "Вкл" else "Выкл",
+                            divider = false,
+                        )
                     }
                 }
                 item {
