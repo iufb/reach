@@ -306,6 +306,7 @@
     <string name="size_gb">%1$s GB</string>
     <string name="autodownload_hint">Everything else downloads on tap. Photo, video and file settings are Telegram settings and are saved to your account.</string>
     <string name="language_title">Language</string>
+    <string name="settings_icon_shapes">Shaped icons</string>
     <string name="language_system">System</string>
     <string name="language_system_hint">Same as the device language</string>
     <string name="language_name_en" translatable="false">English</string>
