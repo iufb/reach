@@ -1,5 +1,22 @@
 package io.github.iufb.reach.stickers
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import kotlin.math.roundToInt
+import io.github.iufb.reach.chat.LocalPanelBottomInset
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxScope
 import android.content.Context
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -212,17 +229,15 @@ fun StickerPanel(
     val imeVisible = WindowInsets.isImeVisible
     val compact = focused && imeVisible
     LaunchedEffect(compact) { onSearchFocusChange(compact) }
-    Column(modifier.fillMaxSize()) {
-        SearchField(
-            query = query,
-            onQueryChange = viewModel::onQueryChange,
-            modifier = Modifier
-                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)
-                .onFocusChanged { focused = it.isFocused },
-            placeholder = stringResource(R.string.stickers_search),
-        )
+    // Шапка как в Telegram iOS (#456): сверху ряд паков, под ним поиск, оба уезжают вместе с сеткой; ряд паков
+    // возвращается при любой прокрутке вверх, поиск — только у самого верха. Пока ищем — поле закреплено сверху.
+    val header = remember { StickerHeader() }
+    val searching = focused || query.isNotBlank()
+    val density = LocalDensity.current
+    val stripPx = with(density) { STRIP_HEIGHT.roundToPx() }
+    Box(modifier.fillMaxSize().clipToBounds()) {
         if (query.isBlank()) {
-            StickerBrowse(onSend, Modifier.weight(1f), viewModel)
+            StickerBrowse(onSend, viewModel, header, searching)
         } else {
             StickerSearchResults(
                 query = query,
@@ -230,9 +245,41 @@ fun StickerPanel(
                 compact = compact,
                 onSend = onSend,
                 onInstall = viewModel::install,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize().padding(top = with(density) { header.searchHeight.toDp() }),
             )
         }
+        // Одно поле на все режимы — фокус и клавиатура не теряются при переходе к результатам
+        SearchField(
+            query = query,
+            onQueryChange = viewModel::onQueryChange,
+            modifier = Modifier
+                .zIndex(1f)
+                .offset { IntOffset(0, if (searching || query.isNotBlank()) 0 else stripPx - header.contentScroll()) }
+                .onSizeChanged { header.searchHeight = it.height }
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)
+                .onFocusChanged { focused = it.isFocused },
+            placeholder = stringResource(R.string.stickers_search),
+        )
+    }
+}
+
+/** Положение шапки панели стикеров (#456): сдвиг ряда паков и прокрутка сетки от верха. */
+private class StickerHeader {
+    /** Ряд паков: 0 — на месте, −высота — спрятан. Вверх — сразу выезжает целиком (анимация), вниз — за пальцем. */
+    val strip = Animatable(0f)
+    /** Высота поля поиска с отступами, px. */
+    var searchHeight by mutableIntStateOf(0)
+    var grid: LazyGridState? by mutableStateOf(null)
+
+    /** На сколько px сетка прокручена от самого верха; ушла дальше первого элемента — «очень далеко». */
+    fun contentScroll(): Int {
+        val state = grid ?: return 0
+        val first = state.layoutInfo.visibleItemsInfo.firstOrNull() ?: return 0
+        return if (first.index == 0) -first.offset.y else FAR
+    }
+
+    private companion object {
+        const val FAR = 100_000
     }
 }
 
@@ -291,7 +338,12 @@ private fun StickerSearchResults(
                 }
             }
         }
-        else -> LazyVerticalGrid(GridCells.Fixed(COLUMNS), modifier.fillMaxSize(), contentPadding = GRID_PADDING) {
+        // Снизу парит плашка вкладок — последний ряд докручивается из-под неё
+        else -> LazyVerticalGrid(
+            GridCells.Fixed(COLUMNS),
+            modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp + LocalPanelBottomInset.current),
+        ) {
             items(found.stickers, key = { "sticker:${it.file.uniqueId}" }, contentType = { "sticker" }) { sticker ->
                 StickerCell(
                     sticker,
@@ -371,13 +423,18 @@ private fun SearchSkeleton(compact: Boolean, modifier: Modifier) {
     }
 }
 
-/** Вкладка без поиска: недавние, избранные, паки и тренды. */
+/**
+ * Вкладка без поиска: недавние, избранные, паки и тренды. Рисует сетку и поверх неё ряд паков прямо в Box
+ * панели — между ними по Z встаёт поле поиска [StickerPanel] (#456).
+ */
 @Composable
-private fun StickerBrowse(
+private fun BoxScope.StickerBrowse(
     onSend: (StickerInfo) -> Unit,
-    modifier: Modifier = Modifier,
     viewModel: StickerPanelViewModel,
+    header: StickerHeader,
+    searching: Boolean,
 ) {
+    val modifier = Modifier
     val sectionsState = viewModel.sections.collectAsStateWithLifecycle()
     // Снимок списка на эту композицию: контент Lazy-сетки вычисляется вне композиции, и чтение
     // состояния там дало бы список новее, чем `starts` (падение по индексу при добавлении пака)
@@ -401,6 +458,29 @@ private fun StickerBrowse(
     val picks = remember(sections) { sectionPicks(sections) }
     StickerPreview(preview, onSend = onSend, onOpenSet = { openedSet = it.setId })
     val grid = rememberLazyGridState()
+    DisposableEffect(grid) {
+        header.grid = grid
+        onDispose { if (header.grid === grid) header.grid = null }
+    }
+    val density = LocalDensity.current
+    val stripPx = with(density) { STRIP_HEIGHT.toPx() }
+    LaunchedEffect(searching) { if (searching) header.strip.snapTo(0f) }
+    val searchingNow by rememberUpdatedState(searching)
+    // Прокрутка вниз прячет ряд паков, вверх — сразу возвращает; у самого верха он едет вместе с сеткой
+    val headerScope = rememberCoroutineScope()
+    val stripScroll = remember(header, stripPx, headerScope) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (searchingNow) return Offset.Zero
+                when {
+                    available.y > 0f && header.strip.targetValue != 0f -> headerScope.launch { header.strip.animateTo(0f, tween(STRIP_SHOW_MS)) }
+                    available.y < 0f -> headerScope.launch { header.strip.snapTo((header.strip.value + available.y).coerceIn(-stripPx, 0f)) }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    val bottomInset = LocalPanelBottomInset.current
     val strip = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // Выбранный тапом значок держится, пока сетку не потянут: короткий последний пак не докрутить
@@ -423,9 +503,21 @@ private fun StickerBrowse(
         if (fully.none { it.index == selected }) strip.animateScrollToItem((selected - 2).coerceAtLeast(0))
     }
 
-    Column(modifier.fillMaxSize()) {
+    // Сетка снизу, поверх — поле поиска (zIndex 1, в StickerPanel), над ним ряд паков
+    run {
         LazyRow(
-            Modifier.fillMaxWidth().height(STRIP_HEIGHT),
+            Modifier
+                .zIndex(2f)
+                .offset {
+                    val y = when {
+                        searching -> header.searchHeight
+                        else -> maxOf(header.strip.value, -header.contentScroll().toFloat()).roundToInt()
+                    }
+                    IntOffset(0, y)
+                }
+                .fillMaxWidth()
+                .height(STRIP_HEIGHT)
+                .background(colors.cell),
             state = strip,
             contentPadding = PaddingValues(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -439,7 +531,8 @@ private fun StickerBrowse(
                         .background(if (i == selected) colors.fill else Color.Transparent)
                         .clickable {
                             tapped = i
-                            scope.launch { grid.scrollToItem(starts[i]) }
+                            // Под рядом паков, без пустого места от ушедшего поиска; первый пак — к самому верху
+                            scope.launch { grid.scrollToItem(starts[i], if (i == 0) 0 else header.searchHeight) }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -447,11 +540,17 @@ private fun StickerBrowse(
                 }
             }
         }
+        val padding = PaddingValues(
+            start = 8.dp,
+            end = 8.dp,
+            top = STRIP_HEIGHT + with(density) { header.searchHeight.toDp() },
+            bottom = 8.dp + bottomInset,
+        )
         LazyVerticalGrid(
             GridCells.Fixed(COLUMNS),
-            Modifier.fillMaxWidth().weight(1f).stickerPreviewDrag(preview, grid, GRID_PADDING) { picks[it] },
+            Modifier.fillMaxSize().nestedScroll(stripScroll).stickerPreviewDrag(preview, grid, padding) { picks[it] },
             state = grid,
-            contentPadding = GRID_PADDING,
+            contentPadding = padding,
         ) {
             sections.forEachIndexed { s, section ->
                 val start = starts[s]
@@ -640,6 +739,7 @@ private val GRID_PADDING = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp
 /** Колонок в сетке, как в Telegram iOS. */
 private const val COLUMNS = 5
 private val STRIP_HEIGHT = 44.dp
+private const val STRIP_SHOW_MS = 180
 private val ICON_BOX = 38.dp
 private val ICON = 28.dp
 private val TRENDING_CELL = 64.dp

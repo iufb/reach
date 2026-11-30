@@ -1,10 +1,16 @@
 package io.github.iufb.reach.chat
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -264,8 +270,16 @@ internal fun ChatBottomArea(
 }
 
 /**
+ * Сколько снизу закрыто плавающей плашкой «Эмодзи | Стикеры»: сетка стикеров добавляет это к нижнему отступу,
+ * чтобы последний ряд можно было докрутить из-под плашки (#456).
+ */
+internal val LocalPanelBottomInset = compositionLocalOf { 0.dp }
+
+/**
  * Содержимое панели и переключатель «Эмодзи | Стикеры» под ним, как в Telegram iOS. Высоту задаёт
  * [ChatBottomArea]; смена вкладки меняет только содержимое, а не размер.
+ * На стикерах переключатель парит поверх сетки и прячется, пока сетку крутят вниз, а при прокрутке вверх
+ * возвращается (#456). У эмодзи внизу свой ряд категорий — там переключатель стоит под содержимым.
  */
 @Composable
 private fun PanelTabs(
@@ -275,11 +289,36 @@ private fun PanelTabs(
     emojiContent: @Composable () -> Unit,
     stickerContent: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            when (tab) {
-                PanelTab.Emoji -> emojiContent()
-                PanelTab.Stickers -> stickerContent()
+    val floating = showTabs && tab == PanelTab.Stickers
+    val tabsHeight = with(LocalDensity.current) { TABS_BLOCK.toPx() }
+    // 0 — плашка на месте, tabsHeight — ушла вниз; вверх — сразу возвращается целиком, вниз — за пальцем
+    val hidden = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(tab, showTabs) { hidden.snapTo(0f) }
+    val connection = remember(floating, tabsHeight, scope) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!floating) return Offset.Zero
+                when {
+                    available.y > 0f && hidden.targetValue != 0f -> scope.launch { hidden.animateTo(0f, tween(TABS_SHOW_MS)) }
+                    available.y < 0f -> scope.launch { hidden.snapTo((hidden.value - available.y).coerceIn(0f, tabsHeight)) }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = if (showTabs && !floating) TABS_BLOCK else 0.dp)
+                .nestedScroll(connection),
+        ) {
+            CompositionLocalProvider(LocalPanelBottomInset provides if (floating) TABS_BLOCK else 0.dp) {
+                when (tab) {
+                    PanelTab.Emoji -> emojiContent()
+                    PanelTab.Stickers -> stickerContent()
+                }
             }
         }
         if (showTabs) {
@@ -289,7 +328,11 @@ private fun PanelTabs(
                 selected = tabs.indexOf(tab),
                 onSelect = { onTabChange(tabs[it]) },
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer {
+                        translationY = hidden.value
+                        alpha = 1f - hidden.value / tabsHeight
+                    }
                     .padding(top = 2.dp, bottom = 6.dp)
                     .width(TABS_WIDTH),
             )
@@ -356,3 +399,7 @@ private const val YIELD_START_TIMEOUT_MS = 1000L
 
 /** Страховка: клавиатура начала выезжать, но так и не встала на место. */
 private const val YIELD_MAX_MS = 2000L
+
+/** Плашка вкладок с отступами: высота сегментов (36) + 2 сверху + 6 снизу. */
+private val TABS_BLOCK = 44.dp
+private const val TABS_SHOW_MS = 180
