@@ -181,16 +181,17 @@ fun CallHistoryScreen(
                         onClick = { editing = !editing },
                         bold = editing,
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(8.dp))
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     PillTabs(
                         items = listOf(stringResource(R.string.calls_all), stringResource(R.string.calls_missed)),
                         selected = if (onlyMissed) 1 else 0,
                         onSelect = { viewModel.onlyMissed.value = it == 1 },
-                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        contentPadding = PaddingValues(0.dp),
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 PillIconButton(
                     painterResource(R.drawable.ic_call_add),
                     stringResource(R.string.calls_new),
