@@ -95,6 +95,7 @@ import io.github.iufb.reach.media.MediaKind
 import io.github.iufb.reach.media.currentAutoDownloadRules
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import androidx.compose.ui.graphics.drawscope.clipRect
 
 /**
  * Фото в пузыре: сразу миниатюра (размытая), поверх — превью нужного размера.
@@ -242,10 +243,15 @@ internal fun MediaViewer(items: List<ViewerItem>, initial: Int, onDismiss: () ->
                         if (bounds == null || p >= 1f) {
                             drawContent()
                         } else {
-                            val rect = lerp(bounds.rect, Rect(0f, 0f, width, height), p)
+                            val screen = Rect(0f, 0f, width, height)
+                            val rect = lerp(bounds.rect, screen, p)
                             val corner = bounds.corner * (1f - p)
                             val path = Path().apply { addRoundRect(RoundRect(rect, CornerRadius(corner))) }
-                            clipPath(path) { this@drawWithContent.drawContent() }
+                            // Миниатюра частично под шапкой: в начале открытия и в конце закрытия медиа тоже под ней
+                            val visible = lerp(bounds.clip ?: screen, screen, p)
+                            clipRect(visible.left, visible.top, visible.right, visible.bottom) {
+                                clipPath(path) { this@drawWithContent.drawContent() }
+                            }
                         }
                     }
                     // Медиа вписано в экран; в начале полёта оно увеличено ровно так, чтобы закрыть миниатюру

@@ -148,6 +148,9 @@ import java.time.ZoneId
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.geometry.Rect
 
 @Composable
 fun ChatScreen(
@@ -533,7 +536,14 @@ private fun ChatContent(
                     renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Clamp) else null
                 },
         ) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        // Где лента видна целиком: между шапкой (с закреплённым) и полем ввода — для полёта медиа (#483)
+        var listBounds by remember { mutableStateOf<Rect?>(null) }
+        val viewport: () -> Rect? = {
+            listBounds?.let { r ->
+                with(density) { Rect(r.left, r.top + topHeight.toPx(), r.right, r.bottom - bottomHeight.toPx()) }
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { listBounds = it.boundsInWindow() }) {
             val padding = PaddingValues(top = topHeight + 4.dp, bottom = bottomHeight + 4.dp)
             // Пока история не открыта — пузыри-заглушки; шапка и поле ввода уже настоящие
             SkeletonCrossfade(
@@ -542,13 +552,15 @@ private fun ChatContent(
                 skeleton = { ChatSkeleton(isChannel = chat?.kind == ChatKind.Channel, contentPadding = padding) },
             ) {
                 if (chat != null) {
-                    MessageList(
-                        chat, state, senders, interactions, onLoadOlder, onLoadNewer, onVisibleMessagesChange,
-                        Modifier.fillMaxSize().glassSource(), padding, threadRoot,
-                        // Счётчик чата — не треда и не топика: в них бейдж врал бы
-                        unread = if (scopeTitle == null) chat.unreadCount else 0,
-                        onJumpToLatest = onJumpToLatest,
-                    )
+                    CompositionLocalProvider(LocalMediaViewport provides viewport) {
+                        MessageList(
+                            chat, state, senders, interactions, onLoadOlder, onLoadNewer, onVisibleMessagesChange,
+                            Modifier.fillMaxSize().glassSource(), padding, threadRoot,
+                            // Счётчик чата — не треда и не топика: в них бейдж врал бы
+                            unread = if (scopeTitle == null) chat.unreadCount else 0,
+                            onJumpToLatest = onJumpToLatest,
+                        )
+                    }
                 }
             }
             Column(Modifier.fillMaxWidth().onSizeChanged { topHeight = with(density) { it.height.toDp() } }) {
