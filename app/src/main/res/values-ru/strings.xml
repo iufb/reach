@@ -908,7 +908,6 @@
     <string name="calls_kind_outgoing">Исходящий</string>
     <string name="calls_kind_incoming">Входящий</string>
     <string name="calls_kind_missed">Пропущенный</string>
-    <string name="calls_kind_cancelled">Отменённый</string>
     <string name="calls_kind_declined">Отклонённый</string>
     <string name="calls_new">Начать новый звонок</string>
     <string name="calls_recent">Недавние звонки</string>

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,7 +65,8 @@ import io.github.iufb.reach.ui.components.Avatar
 import io.github.iufb.reach.ui.components.GlassScope
 import io.github.iufb.reach.ui.components.PillTextButton
 import io.github.iufb.reach.ui.components.ReachTopBar
-import io.github.iufb.reach.ui.components.SegmentedControl
+import io.github.iufb.reach.ui.components.PillIconButton
+import io.github.iufb.reach.ui.components.PillTabs
 import io.github.iufb.reach.ui.components.SkeletonFadeMs
 import io.github.iufb.reach.ui.components.TabBarHeight
 import io.github.iufb.reach.ui.components.TopBarHeight
@@ -184,13 +184,18 @@ fun CallHistoryScreen(
                     Spacer(Modifier.width(12.dp))
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    SegmentedControl(
+                    PillTabs(
                         items = listOf(stringResource(R.string.calls_all), stringResource(R.string.calls_missed)),
                         selected = if (onlyMissed) 1 else 0,
                         onSelect = { viewModel.onlyMissed.value = it == 1 },
-                        modifier = Modifier.widthIn(max = SEGMENTS_MAX_WIDTH),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                     )
                 }
+                PillIconButton(
+                    painterResource(R.drawable.ic_call_add),
+                    stringResource(R.string.calls_new),
+                    onClick = { picking = true; viewModel.loadContacts() },
+                )
             }
             MainTabBar(MainTab.Calls, onSelectTab, Modifier.align(Alignment.BottomCenter))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
@@ -216,7 +221,6 @@ fun CallHistoryScreen(
 private fun RecentHeader() {
     val colors = ReachTheme.colors
     Column {
-        HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
         Text(
             stringResource(R.string.calls_recent).uppercase(),
             modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
@@ -230,13 +234,14 @@ private fun RecentHeader() {
 @Composable
 private fun NewCallRow(onClick: () -> Unit) {
     val colors = ReachTheme.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.ic_call_add), contentDescription = null, tint = colors.accent, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(stringResource(R.string.calls_new), style = MaterialTheme.typography.bodyLarge, color = colors.accent)
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_call_add), contentDescription = null, tint = colors.accent, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(stringResource(R.string.calls_new), style = MaterialTheme.typography.bodyLarge, color = colors.accent)
+        }
+        // Разделитель от текста, как в iOS
+        HorizontalDivider(Modifier.padding(start = 16.dp + 26.dp + 14.dp), thickness = 0.5.dp, color = colors.separator)
     }
 }
 
@@ -302,8 +307,7 @@ private fun CallRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    // Число — когда все звонки строки одного вида; разные виды перечислены в подписи
-                    if (group.calls.size > 1 && group.kinds().size == 1) {
+                    if (group.calls.size > 1) {
                         Text(
                             " (${group.calls.size})",
                             style = MaterialTheme.typography.bodyLarge,
@@ -355,8 +359,8 @@ private fun CallRow(
 private fun CallGroup.kinds(): List<Int> = calls.map { it.kindRes() }.distinct()
 
 private fun CallRecord.kindRes(): Int = when {
-    isOutgoing && duration > 0 -> R.string.calls_kind_outgoing
-    isOutgoing -> R.string.calls_kind_cancelled
+    // В списке iOS исходящий — «Исходящий», даже без ответа
+    isOutgoing -> R.string.calls_kind_outgoing
     duration > 0 -> R.string.calls_kind_incoming
     declined -> R.string.calls_kind_declined
     else -> R.string.calls_kind_missed
@@ -400,7 +404,6 @@ private fun EmptyCalls(onlyMissed: Boolean) {
     }
 }
 
-private val SEGMENTS_MAX_WIDTH = 230.dp
 private val OUTGOING_SLOT = 28.dp
 
 /** За сколько строк до конца подгружать следующую страницу. */

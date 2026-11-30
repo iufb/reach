@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -93,7 +94,7 @@ fun SegmentedControl(
 }
 
 /**
- * Вкладки-пилюли с прокруткой (медиа в профиле): стеклянная дорожка по размеру содержимого,
+ * Вкладки-пилюли с прокруткой (медиа в профиле, «Все / Пропущенные» в звонках): стеклянная дорожка по размеру содержимого,
  * выбранная вкладка — плашка `fill` / `cell`. Подходит, когда вкладок много и они разной ширины.
  */
 @Composable
@@ -102,6 +103,7 @@ fun PillTabs(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
 ) {
     val colors = ReachTheme.colors
     val pill = RoundedCornerShape(percent = 50)
@@ -109,7 +111,7 @@ fun PillTabs(
     Row(
         modifier
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(contentPadding)
             .glass(pill)
             .padding(SEGMENT_INSET),
     ) {

@@ -863,7 +863,6 @@
     <string name="calls_kind_outgoing">Outgoing</string>
     <string name="calls_kind_incoming">Incoming</string>
     <string name="calls_kind_missed">Missed</string>
-    <string name="calls_kind_cancelled">Cancelled</string>
     <string name="calls_kind_declined">Declined</string>
     <string name="calls_new">Start New Call</string>
     <string name="calls_recent">Recent Calls</string>
