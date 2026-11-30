@@ -41,6 +41,14 @@ import io.github.iufb.reach.ui.theme.ReachTheme
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.shape.CircleShape
+import io.github.iufb.reach.chat.MediaProgress
+import io.github.iufb.reach.chat.ProgressRing
 
 /**
  * Каталог компонентов Telegram iOS (#197): то, из чего собираются экраны. В debug-сборках открывается
@@ -155,6 +163,30 @@ fun ComponentCatalogScreen(onBack: () -> Unit) {
                                     .background(ReachTheme.colors.accent),
                                 contentAlignment = Alignment.Center,
                             ) { LoadingIndicator(color = ReachTheme.colors.onAccent, size = 26.dp) }
+                        }
+                    }
+                }
+                item {
+                    // Прогресс бежит 0 → 1 за 4 с, стоит 1,5 с (волна разглаживается) и начинает заново
+                    val demo = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            demo.snapTo(0f)
+                            demo.animateTo(1f, tween(4000, easing = LinearEasing))
+                            delay(1500)
+                        }
+                    }
+                    GroupedSection(header = "Волнистый прогресс", footer = "Expressive (ADR-0016): документ, медиа, неизвестный прогресс.") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(44.dp).background(ReachTheme.colors.accent, CircleShape)) {
+                                ProgressRing(demo.value, ReachTheme.colors.onAccent, Modifier.size(40.dp).align(Alignment.Center))
+                            }
+                            MediaProgress(demo.value)
+                            MediaProgress(null)
                         }
                     }
                 }
