@@ -38,6 +38,9 @@ import io.github.iufb.reach.auth.AuthPreviewStep
 import io.github.iufb.reach.core.voip.TgCalls
 import io.github.iufb.reach.ui.theme.CellIconColors
 import io.github.iufb.reach.ui.theme.ReachTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 
 /**
  * Каталог компонентов Telegram iOS (#197): то, из чего собираются экраны. В debug-сборках открывается
@@ -134,6 +137,24 @@ fun ComponentCatalogScreen(onBack: () -> Unit) {
                         ) {
                             AccentPillButton("Открыть", {}, compact = true)
                             AccentPillButton("Action sheet", { sheet = true })
+                        }
+                    }
+                }
+                item {
+                    GroupedSection(header = "Индикатор загрузки", footer = "Expressive (ADR-0016): без контейнера, в контейнере, мелкий на акценте.") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LoadingIndicator()
+                            ContainedLoadingIndicator()
+                            LoadingIndicator(size = 18.dp)
+                            Box(
+                                Modifier.size(width = 96.dp, height = 44.dp).clip(RoundedCornerShape(percent = 50))
+                                    .background(ReachTheme.colors.accent),
+                                contentAlignment = Alignment.Center,
+                            ) { LoadingIndicator(color = ReachTheme.colors.onAccent, size = 26.dp) }
                         }
                     }
                 }
