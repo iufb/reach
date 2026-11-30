@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -324,7 +325,20 @@ private fun ViewerTopBar(item: ViewerItem?, counter: String?, onClose: () -> Uni
             notice = null
         }
     }
-    Box(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            // Мягкое затемнение под кнопками: на светлом фото белые иконки иначе теряются
+            .drawBehind {
+                val bottom = size.height * SCRIM_EXTENT
+                drawRect(
+                    Brush.verticalGradient(0f to VIEWER_SCRIM, 0.55f to VIEWER_SCRIM.copy(alpha = VIEWER_SCRIM.alpha / 3f), 1f to Color.Transparent, endY = bottom),
+                    size = Size(size.width, bottom),
+                )
+            }
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
         ViewerButton(R.drawable.ic_close, stringResource(R.string.back), enabled, Modifier.align(Alignment.CenterStart), onClick = onClose)
         if (counter != null) {
             Text(
@@ -475,7 +489,11 @@ private fun ZoomableImage(photo: PhotoInfo, onDismiss: () -> Unit, onTap: () -> 
 
 private val VIEWER_BACKGROUND = Color.Black
 internal val VIEWER_CONTENT = Color.White
-private val VIEWER_PILL = Color.White.copy(alpha = 0.16f)
+// Тёмная подложка пилюль: белые иконки читаются и на светлом, и на тёмном фото
+private val VIEWER_PILL = Color.Black.copy(alpha = 0.32f)
+private val VIEWER_SCRIM = Color.Black.copy(alpha = 0.42f)
+// Градиент уходит ниже панели — во столько раз от её высоты (со статус-баром)
+private const val SCRIM_EXTENT = 1.6f
 private const val DRAG_FADE = 0.85f
 private const val CHROME_FADE_MS = 180
 /** Полёт из миниатюры и обратно — по записи Telegram iOS. */
