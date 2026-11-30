@@ -95,6 +95,11 @@ import io.github.iufb.reach.ui.components.TopBarHeight
 import io.github.iufb.reach.ui.components.glassSource
 import io.github.iufb.reach.ui.theme.CellIconColors
 import io.github.iufb.reach.ui.theme.ReachTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.wrapContentWidth
+import io.github.iufb.reach.ui.theme.ReachMotion
+import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
 
 /** Подтверждение в листе: выйти из группы, удалить её, заблокировать пользователя. */
 private enum class Confirm { Leave, Delete, Block }
@@ -357,32 +362,52 @@ private fun Actions(profile: Profile, onWrite: () -> Unit, onCall: () -> Unit, o
         onMore?.let { add(ActionButton(R.drawable.ic_more, R.string.profile_action_more, it)) }
     }
     if (buttons.isEmpty()) return
+    // Группа кнопок Expressive (ADR-0016): нажатая плитка расширяется, соседи ужимаются, отпустил —
+    // все пружинят на место. При выключенных системных анимациях ширина не меняется
+    val animate = rememberAnimationsEnabled()
+    val sources = remember(buttons.size) { List(buttons.size) { MutableInteractionSource() } }
+    val pressed = sources.map { it.collectIsPressedAsState().value }.indexOfFirst { it }.takeIf { animate } ?: -1
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        buttons.forEach { button -> ActionTile(button, Modifier.weight(1f)) }
+        buttons.forEachIndexed { i, button ->
+            val target = when {
+                pressed < 0 -> 1f
+                i == pressed -> ACTION_PRESSED_WEIGHT
+                else -> ACTION_SQUEEZED_WEIGHT
+            }
+            val weight by animateFloatAsState(target, ReachMotion.fastSpatial(), label = "actionWeight")
+            ActionTile(button, sources[i], Modifier.weight(weight.coerceAtLeast(MIN_ACTION_WEIGHT)))
+        }
     }
 }
+
+/** Вес нажатой плитки и её соседей в ряду (у всех в покое — 1). */
+private const val ACTION_PRESSED_WEIGHT = 1.5f
+private const val ACTION_SQUEEZED_WEIGHT = 0.82f
+private const val MIN_ACTION_WEIGHT = 0.1f
 
 private class ActionButton(@DrawableRes val icon: Int, @StringRes val label: Int, val onClick: () -> Unit)
 
 @Composable
-private fun ActionTile(button: ActionButton, modifier: Modifier) {
+private fun ActionTile(button: ActionButton, interaction: MutableInteractionSource, modifier: Modifier) {
     val colors = ReachTheme.colors
     Column(
         modifier
             .height(ACTION_HEIGHT)
             .clip(RoundedCornerShape(ACTION_CORNER))
             .background(colors.cell)
-            .clickable(role = Role.Button, onClick = button.onClick),
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = button.onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(painterResource(button.icon), contentDescription = null, Modifier.size(24.dp), tint = colors.accent)
+        // Подпись не переносится и не сжимается, когда плитка ужимается: стоит по центру, края срезает фон
         Text(
             stringResource(button.label),
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 2.dp).wrapContentWidth(unbounded = true),
             style = MaterialTheme.typography.labelMedium,
             color = colors.accent,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
