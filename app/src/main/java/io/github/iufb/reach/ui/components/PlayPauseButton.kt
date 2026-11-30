@@ -13,7 +13,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import io.github.iufb.reach.R
 import io.github.iufb.reach.ui.theme.ReachMotion
+import kotlin.math.roundToInt
 
 /**
  * Play / pause Material 3 Expressive (ADR-0016): под пальцем круг сжимается в скруглённый квадрат и
@@ -55,7 +55,7 @@ fun PlayPauseButton(
                 val k = 1f - PRESS_SHRINK * press
                 scaleX = k
                 scaleY = k
-                shape = RoundedCornerShape(CornerSize((50f - PRESS_CORNER * press).coerceIn(0f, 50f)))
+                shape = RoundedCornerShape(percent = (50f - PRESS_CORNER * press).roundToInt().coerceIn(0, 50))
                 clip = true
             }
             .background(containerColor)
