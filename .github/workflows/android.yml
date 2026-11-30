@@ -57,15 +57,23 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: reach-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*arm64-v8a*.apk
           retention-days: 14
           if-no-files-found: error
 
-      # Сборка на тестовых серверах Telegram (buildTypes.dctest) — для проверок агентом на устройстве
+      # Сборка на тестовых серверах Telegram (buildTypes.dctest) — для проверок агентом на устройстве.
+      # Артефакты — только arm64-v8a (телефоны, #440): вдвое меньше качать; x86_64 — отдельным артефактом для эмулятора
       - uses: actions/upload-artifact@v7
         with:
           name: reach-testdc
-          path: app/build/outputs/apk/dctest/*.apk
+          path: app/build/outputs/apk/dctest/*arm64-v8a*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reach-testdc-x86_64
+          path: app/build/outputs/apk/dctest/*x86_64*.apk
           retention-days: 14
           if-no-files-found: error
 
@@ -74,7 +82,7 @@ jobs:
         with:
           name: reach-release-testdc
           path: |
-            app/build/outputs/apk/releaseTestdc/*.apk
+            app/build/outputs/apk/releaseTestdc/*arm64-v8a*.apk
             app/build/outputs/mapping/releaseTestdc/mapping.txt
           retention-days: 14
           if-no-files-found: error

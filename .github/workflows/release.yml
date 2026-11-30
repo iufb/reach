@@ -60,17 +60,20 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
 
+      # APK по архитектурам (#440): reach-X.apk — arm64-v8a, его ставят на телефоны; x86_64 — для эмуляторов
       - name: Verify signature and collect files
         run: |
-          apk=$(ls app/build/outputs/apk/release/*.apk | grep -v unsigned | head -n1)
-          if [ -z "$apk" ]; then
-            echo "::error::нет подписанного APK"; ls -la app/build/outputs/apk/release; exit 1
-          fi
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
-          "$apksigner" verify --print-certs "$apk" | tee signature.txt
-          grep -q "CN=Reach" signature.txt || { echo "::error::APK подписан не release-ключом"; exit 1; }
           mkdir dist
-          cp "$apk" "dist/reach-$VERSION.apk"
+          for abi in arm64-v8a x86_64; do
+            apk=$(ls app/build/outputs/apk/release/*"$abi"*.apk 2>/dev/null | grep -v unsigned | head -n1)
+            if [ -z "$apk" ]; then
+              echo "::error::нет подписанного APK для $abi"; ls -la app/build/outputs/apk/release; exit 1
+            fi
+            "$apksigner" verify --print-certs "$apk" | tee "signature-$abi.txt"
+            grep -q "CN=Reach" "signature-$abi.txt" || { echo "::error::$abi: APK подписан не release-ключом"; exit 1; }
+            if [ "$abi" = arm64-v8a ]; then cp "$apk" "dist/reach-$VERSION.apk"; else cp "$apk" "dist/reach-$VERSION-$abi.apk"; fi
+          done
           cp app/build/outputs/mapping/release/mapping.txt "dist/reach-$VERSION-mapping.txt"
 
       - name: Dry-run artifact

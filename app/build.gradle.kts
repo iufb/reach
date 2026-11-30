@@ -118,6 +118,18 @@ android {
         getByName("releaseTestdc").res.srcDirs("src/dctest/res")
     }
 
+    // Отдельный APK под каждую архитектуру (#440): нативные tgcalls/WebRTC и TDLib лежат без сжатия,
+    // и общий APK вёз обе копии (~21 МБ лишних на каждую). Телефоны — arm64-v8a, x86_64 — эмуляторы.
+    // versionCode у вариантов общий: на одно устройство ставится только один из них.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
