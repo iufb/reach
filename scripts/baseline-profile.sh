@@ -18,7 +18,10 @@ run=$(gh run list --workflow "Baseline profile" --branch "$branch" --status succ
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 gh run download "$run" --name reach-baseline-profile-apks --dir "$tmp"
-app_apk=$(find "$tmp" -path '*app*' -name '*.apk' | head -1)
+# Приложение собирается по архитектурам (#440): берём APK под процессор устройства
+abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+app_apk=$(find "$tmp" -path '*app*' -name "*$abi*.apk" | head -1)
+[ -n "$app_apk" ] || app_apk=$(find "$tmp" -path '*app*' -name '*.apk' | head -1)
 test_apk=$(find "$tmp" -path '*baselineprofile*' -name '*.apk' | head -1)
 [ -n "$app_apk" ] && [ -n "$test_apk" ] || { echo "Ошибка: в артефакте нет APK" >&2; find "$tmp" -name '*.apk' >&2; exit 1; }
 
