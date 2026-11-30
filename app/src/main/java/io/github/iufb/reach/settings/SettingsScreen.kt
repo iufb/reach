@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iufb.reach.R
 import io.github.iufb.reach.ui.format.AppLanguages
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.Switch
 import io.github.iufb.reach.navigation.MainTab
 import io.github.iufb.reach.navigation.MainTabBar
 import io.github.iufb.reach.ui.components.ActionSheet
@@ -168,7 +169,26 @@ fun SettingsScreen(
                                     onOpenLanguage?.let { SettingsLink(R.string.language_title, R.drawable.ic_globe, CellIconColors.Purple, it, language) },
                                 ),
                                 shape = shapes?.general,
-                            )
+                            ) { divider ->
+                                // Фигуры Expressive у плашек иконок вместо скруглённых квадратов (#468)
+                                GroupedCell(
+                                    stringResource(R.string.settings_icon_shapes),
+                                    onClick = { ExpressiveFlags.setSettingsShapes(context, !ExpressiveFlags.settingsShapes) },
+                                    icon = {
+                                        val shape = shapes?.general
+                                        if (shape != null) CellIcon(painterResource(R.drawable.ic_star), CellIconColors.Orange, shape = shape)
+                                        else CellIcon(painterResource(R.drawable.ic_star), CellIconColors.Orange)
+                                    },
+                                    chevron = false,
+                                    divider = divider,
+                                    trailing = {
+                                        Switch(
+                                            checked = ExpressiveFlags.settingsShapes,
+                                            onCheckedChange = { ExpressiveFlags.setSettingsShapes(context, it) },
+                                        )
+                                    },
+                                )
+                            }
                             // Приватность
                             LinkSection(
                                 listOfNotNull(
@@ -293,11 +313,14 @@ private class SettingsLink(
     val value: String? = null,
 )
 
-/** Группа ссылок; пустая группа не рисуется. */
+/** Группа ссылок и, при необходимости, строка [extra] в конце; пустая группа не рисуется. */
 @Composable
-private fun LinkSection(links: List<SettingsLink>, shape: Shape? = null) {
-    if (links.isEmpty()) return
-    GroupedSection { links.forEachIndexed { index, link -> LinkCell(link, divider = index < links.lastIndex, shape = shape) } }
+private fun LinkSection(links: List<SettingsLink>, shape: Shape? = null, extra: (@Composable (divider: Boolean) -> Unit)? = null) {
+    if (links.isEmpty() && extra == null) return
+    GroupedSection {
+        links.forEachIndexed { index, link -> LinkCell(link, divider = index < links.lastIndex || extra != null, shape = shape) }
+        extra?.invoke(false)
+    }
 }
 
 @Composable
@@ -321,7 +344,7 @@ private object SettingsShapes {
 
 private val HEADER_TOP = 8.dp
 /** Строк в карточках скелетона: «Изменить фото», общие разделы, приватность. */
-private val SKELETON_SECTIONS = listOf(1, 3, 2)
+private val SKELETON_SECTIONS = listOf(1, 4, 2)
 /** Стандартный текстовый шрифт, когда свой не выбран. */
 private const val INTER = "Inter"
 private val AVATAR = 100.dp

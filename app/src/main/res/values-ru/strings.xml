@@ -339,6 +339,7 @@
     <string name="size_gb">%1$s ГБ</string>
     <string name="autodownload_hint">Остальное скачивается по тапу. Фото, видео и файлы — настройки Telegram и сохраняются в аккаунте.</string>
     <string name="language_title">Язык</string>
+    <string name="settings_icon_shapes">Фигурные иконки</string>
     <string name="language_system">Системный</string>
     <string name="language_system_hint">Как на устройстве</string>
     <string name="language_english">Английский</string>
