@@ -96,7 +96,6 @@ import androidx.compose.foundation.layout.height
 import io.github.iufb.reach.ui.components.PillHeight
 import io.github.iufb.reach.ui.components.glass
 import io.github.iufb.reach.ui.theme.ReachTheme
-import androidx.compose.foundation.shape.CornerSize
 import io.github.iufb.reach.ui.theme.ReachMotion
 
 /** Поле ввода; `null` в [ChatContent] — писать нельзя, поле скрыто. */
@@ -474,7 +473,7 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit, menu: SendMenu?, k
                     val k = 1f - SEND_PRESS_SHRINK * press
                     scaleX = k
                     scaleY = k
-                    shape = RoundedCornerShape(CornerSize((50f - SEND_PRESS_CORNER * press).coerceIn(0f, 50f)))
+                    shape = RoundedCornerShape(percent = (50f - SEND_PRESS_CORNER * press).roundToInt().coerceIn(0, 50))
                     clip = true
                 }
                 .background(if (enabled || keepAccent) colors.accent else colors.fill)

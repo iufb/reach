@@ -106,6 +106,8 @@ fun ChatsScreen(
     onNewMessage: () -> Unit = {},
     /** Форум открывается списком топиков. */
     onOpenTopics: (Long) -> Unit = onChatClick,
+    /** Открыть чат на сообщении: тап по плашке «сейчас играет» (#487). */
+    onOpenMessage: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
     viewModel: ChatsViewModel = hiltViewModel(),
 ) {
     val chats by viewModel.chats.collectAsStateWithLifecycle()
@@ -140,6 +142,7 @@ fun ChatsScreen(
         onNewMessage = onNewMessage,
         tabs = tabs,
         onSelectList = viewModel::selectList,
+        onOpenMessage = onOpenMessage,
     )
     menuChat?.let { chat ->
         ChatMenuSheet(chat, list, ChatMenuActions(
@@ -173,6 +176,7 @@ private fun ChatsContent(
     onSelectTab: (MainTab) -> Unit = {},
     onNewMessage: () -> Unit = {},
     tabs: List<FolderTab> = emptyList(),
+    onOpenMessage: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
     onSelectList: (ChatListType) -> Unit = {},
 ) {
     val colors = ReachTheme.colors
@@ -203,7 +207,7 @@ private fun ChatsContent(
                     navigation = if (isArchive) ({ BackPill(onBack) }) else null,
                     actions = { if (!isArchive) ChatsActions(loggingOut, onOpenSaved, onNewMessage) },
                 )
-                io.github.iufb.reach.chat.NowPlayingBar()
+                io.github.iufb.reach.chat.NowPlayingBar(onOpenMessage)
             }
             if (!isArchive) {
                 MainTabBar(MainTab.Chats, onSelect = onSelectTab, modifier = Modifier.align(Alignment.BottomCenter))
