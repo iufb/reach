@@ -544,7 +544,9 @@ private fun ChatContent(
             }
         }
         Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { listBounds = it.boundsInWindow() }) {
-            val padding = PaddingValues(top = topHeight + 4.dp, bottom = bottomHeight + 4.dp)
+            // В канале под постом висит кнопка «поделиться» — нижний отступ больше, чтобы она не липла к полю ввода
+            val listBottom = if (chat?.kind == ChatKind.Channel) CHANNEL_LIST_BOTTOM else LIST_BOTTOM
+            val padding = PaddingValues(top = topHeight + 4.dp, bottom = bottomHeight + listBottom)
             // Пока история не открыта — пузыри-заглушки; шапка и поле ввода уже настоящие
             SkeletonCrossfade(
                 loading = !state.opened || chat == null,
@@ -1970,3 +1972,7 @@ private val BIG_EMOJI_SP = listOf(80.sp, 64.sp, 52.sp)
 
 /** Отступ текста времени внутри пилюли под стикером. */
 private val BARE_META_INSET = 7.dp
+
+/** Зазор между последним сообщением и полем ввода. */
+private val LIST_BOTTOM = 4.dp
+private val CHANNEL_LIST_BOTTOM = 14.dp
