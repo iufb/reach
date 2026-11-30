@@ -98,6 +98,7 @@ private data class FullInfo(
     val username: String = "",
     val isBlocked: Boolean = false,
     val canBeCalled: Boolean = false,
+    val supportsVideoCalls: Boolean = false,
     val canGetMembers: Boolean = false,
     val canGetStatistics: Boolean = false,
 )
@@ -268,6 +269,7 @@ class ProfileViewModel @Inject constructor(
                         about = info.bio.toRichText(),
                         isBlocked = info.blockList is TdApi.BlockListMain,
                         canBeCalled = info.canBeCalled,
+                        supportsVideoCalls = info.supportsVideoCalls,
                     )
                 }
                 group is GroupRef.Super -> {
