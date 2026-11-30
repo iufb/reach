@@ -205,7 +205,7 @@ fun ComponentCatalogScreen(onBack: () -> Unit) {
                 }
                 item {
                     var online by remember { mutableStateOf(true) }
-                    GroupedSection(header = "Аватар «в сети»", footer = "Тап — включить или выключить точку.") {
+                    GroupedSection(header = "Аватар «в сети»", footer = "Тап — включить или выключить точку: появляется и гаснет морфингом (#476).") {
                         Row(
                             Modifier.fillMaxWidth().clickable { online = !online }.padding(16.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
