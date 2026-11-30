@@ -61,6 +61,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import kotlin.coroutines.resume
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import android.view.ViewTreeObserver
+import android.view.View
 import kotlin.math.max
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
@@ -193,10 +198,12 @@ internal fun MediaViewer(items: List<ViewerItem>, initial: Int, onDismiss: () ->
         val drag = remember { mutableFloatStateOf(0f) }
         val toggleChrome = { chrome = !chrome }
         val onDrag = { dy: Float -> drag.floatValue = dy }
+        val dialogView = LocalView.current
         LaunchedEffect(Unit) {
-            // Окно диалога появляется на экране через пару кадров: полёт начинаем, когда медиа уже нарисовано
-            // в границах миниатюры, иначе его начало пропадает и открытие выглядит рывком
-            repeat(WINDOW_SETTLE_FRAMES) { withFrameNanos { } }
+            // Окно диалога появляется на экране заметно позже первой отрисовки: полёт начинаем, когда оно
+            // получило фокус (уже видно), иначе начало полёта пропадает и открытие выглядит рывком
+            withTimeoutOrNull(WINDOW_SHOW_TIMEOUT_MS) { dialogView.awaitWindowFocus() }
+            withFrameNanos { }
             progress.animateTo(1f, tween(OPEN_MS, easing = FastOutSlowInEasing))
         }
         // Миниатюра открытого медиа скрыта, пока оно в просмотре; пролистали — показывается прежняя
@@ -264,6 +271,23 @@ internal fun MediaViewer(items: List<ViewerItem>, initial: Int, onDismiss: () ->
                 enabled = chrome && !closing,
             )
         }
+    }
+}
+
+/** Дождаться, пока окно этого View получит фокус — значит, оно уже на экране. */
+private suspend fun View.awaitWindowFocus() {
+    if (hasWindowFocus()) return
+    suspendCancellableCoroutine { continuation ->
+        val listener = object : ViewTreeObserver.OnWindowFocusChangeListener {
+            override fun onWindowFocusChanged(hasFocus: Boolean) {
+                if (hasFocus) {
+                    viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            }
+        }
+        viewTreeObserver.addOnWindowFocusChangeListener(listener)
+        continuation.invokeOnCancellation { viewTreeObserver.removeOnWindowFocusChangeListener(listener) }
     }
 }
 
@@ -451,7 +475,7 @@ private const val CHROME_FADE_MS = 180
 /** Полёт из миниатюры и обратно — по записи Telegram iOS. */
 private const val OPEN_MS = 280
 private const val CLOSE_MS = 240
-private const val WINDOW_SETTLE_FRAMES = 3
+private const val WINDOW_SHOW_TIMEOUT_MS = 500L
 private const val NOTICE_MS = 2_000L
 
 internal const val MIN_RATIO = 0.6f
