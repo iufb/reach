@@ -4,9 +4,7 @@ import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,7 +73,9 @@ import io.github.iufb.reach.R
 import io.github.iufb.reach.chats.StickerInfo
 import io.github.iufb.reach.errors.UserErrors
 import io.github.iufb.reach.ui.components.DialogSystemBars
+import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -84,7 +84,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /** Стикер в превью; [recent] — взят из секции «Недавние» (есть «Убрать из недавних»). */
 data class StickerPick(val sticker: StickerInfo, val recent: Boolean = false)
@@ -241,7 +240,7 @@ fun StickerPreview(
     LaunchedEffect(current) {
         if (current != null) {
             shown = current
-            progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
+            progress.animateTo(1f, ReachMotion.defaultSpatial())
         } else if (shown != null) {
             progress.animateTo(0f, tween(CLOSE_MS))
             shown = null

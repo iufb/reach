@@ -1,8 +1,6 @@
 package io.github.iufb.reach.chat
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -25,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.iufb.reach.R
 import io.github.iufb.reach.ui.components.PillIconButton
+import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
 
 /**
@@ -36,7 +35,7 @@ internal fun ScrollToBottomButton(visible: Boolean, unread: Int, onClick: () -> 
     AnimatedVisibility(
         visible,
         modifier,
-        enter = scaleIn(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), initialScale = HIDDEN_SCALE) + fadeIn(),
+        enter = scaleIn(ReachMotion.fastSpatial(), initialScale = HIDDEN_SCALE) + fadeIn(),
         exit = scaleOut(targetScale = HIDDEN_SCALE) + fadeOut(),
     ) {
         // Отступ сверху — место под счётчик, который выступает над кругом

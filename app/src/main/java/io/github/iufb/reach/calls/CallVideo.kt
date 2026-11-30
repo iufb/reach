@@ -2,7 +2,6 @@ package io.github.iufb.reach.calls
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,10 +23,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.iufb.reach.core.voip.VideoCapturerDevice
 import io.github.iufb.reach.core.voip.VideoSinkProxy
+import io.github.iufb.reach.ui.theme.ReachMotion
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
-import kotlin.math.roundToInt
 
 /**
  * Видео звонка (#411): рендер WebRTC, подключённый к [sink], пока он на экране. [mirror] — своё
@@ -87,7 +87,7 @@ fun LocalVideoPip(sink: VideoSinkProxy, mirror: Boolean, top: Int, bottom: Int) 
                             // К ближайшему углу
                             val x = if (position.value.x + width / 2 < constraints.maxWidth / 2f) margin else maxX
                             val y = if (position.value.y + height / 2 < constraints.maxHeight / 2f) minY else maxY
-                            scope.launch { position.animateTo(Offset(x, y), spring(dampingRatio = 0.75f, stiffness = 400f)) }
+                            scope.launch { position.animateTo(Offset(x, y), ReachMotion.defaultSpatial()) }
                         },
                     ) { change, drag ->
                         change.consume()

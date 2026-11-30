@@ -3,9 +3,7 @@ package io.github.iufb.reach.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
 
 /** Высота шапки без статус-бара; столько отступа сверху нужно содержимому под ней. */
@@ -141,6 +140,7 @@ private fun Subtitle(text: String) {
 }
 
 /** Ширина пилюли: без перелёта за край, ~0,25 с; новая цель подхватывается с текущей ширины. */
-private val PILL_RESIZE = spring<IntSize>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+// Размер пилюли с текстом не должен перелетать: effects, а не spatial (ADR-0016)
+private val PILL_RESIZE = ReachMotion.defaultEffects<IntSize>()
 private const val SUBTITLE_IN_MS = 220
 private const val SUBTITLE_OUT_MS = 140
