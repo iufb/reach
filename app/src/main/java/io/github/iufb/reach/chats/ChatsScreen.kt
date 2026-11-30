@@ -438,7 +438,8 @@ private fun ChatRow(
                     ?: AnnotatedString(chat.lastMessage?.let { previewText(it, chat) }.orEmpty()),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (activity != null) colors.accent else colors.secondaryLabel,
+                // «печатает…» — серым, как остальной подзаголовок в Telegram iOS (#447)
+                color = colors.secondaryLabel,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
