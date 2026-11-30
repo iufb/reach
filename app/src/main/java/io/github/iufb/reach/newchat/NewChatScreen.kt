@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,6 +60,7 @@ import io.github.iufb.reach.ui.components.ReachTopBar
 import io.github.iufb.reach.ui.components.TopBarHeight
 import io.github.iufb.reach.ui.components.glassSource
 import io.github.iufb.reach.ui.theme.ReachTheme
+import io.github.iufb.reach.ui.components.LoadingIndicator
 
 /**
  * Мастер новой группы или канала в стиле Telegram iOS: участники (круглые отметки), затем фото и название
@@ -171,7 +171,7 @@ fun NewChatScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, viewModel: NewC
                 navigation = { BackPill(back) },
                 actions = {
                     if (state.busy) {
-                        CircularProgressIndicator(Modifier.size(24.dp), color = colors.accent, strokeWidth = 2.dp)
+                        LoadingIndicator(size = 28.dp)
                     } else {
                         PillTextButton(
                             stringResource(

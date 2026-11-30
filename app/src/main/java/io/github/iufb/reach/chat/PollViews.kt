@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import io.github.iufb.reach.ui.components.SkeletonBox
 import io.github.iufb.reach.ui.components.SkeletonCircleShape
 import io.github.iufb.reach.ui.components.rememberSkeletonVisible
 import io.github.iufb.reach.ui.components.skeletonFraction
+import io.github.iufb.reach.ui.components.LoadingIndicator
 
 /**
  * Опрос в пузыре. До голоса — варианты-кнопки (один вариант — голос сразу, несколько — галочки и
@@ -174,7 +174,7 @@ private fun ResultRow(option: PollOptionInfo, poll: PollInfo, onClick: (() -> Un
             )
             RichTextView(option.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             when {
-                option.isBeingChosen -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                option.isBeingChosen -> LoadingIndicator(size = 18.dp)
                 option.isChosen -> Text(if (correct == false) "✗" else "✓", color = barColor, fontWeight = FontWeight.Bold)
             }
         }
