@@ -64,7 +64,6 @@ import io.github.iufb.reach.navigation.MainTab
 import io.github.iufb.reach.navigation.MainTabBar
 import io.github.iufb.reach.ui.components.Avatar
 import io.github.iufb.reach.ui.components.GlassScope
-import io.github.iufb.reach.ui.components.ListSectionHeader
 import io.github.iufb.reach.ui.components.PillTextButton
 import io.github.iufb.reach.ui.components.ReachTopBar
 import io.github.iufb.reach.ui.components.SegmentedControl
@@ -127,7 +126,7 @@ fun CallHistoryScreen(
             ) {
                 val current = groups
                 if (!editing) item(key = "new-call") { NewCallRow { picking = true; viewModel.loadContacts() } }
-                if (!current.isNullOrEmpty()) item(key = "recent-header") { ListSectionHeader(stringResource(R.string.calls_recent)) }
+                if (!current.isNullOrEmpty()) item(key = "recent-header") { RecentHeader() }
                 when {
                     current == null -> if (skeleton) {
                         items(SkeletonUserRows, key = { "skeleton:$it" }, contentType = { "skeleton" }) { index ->
@@ -208,6 +207,21 @@ fun CallHistoryScreen(
                 startCall(user.id)
             },
             onDismiss = { picking = false },
+        )
+    }
+}
+
+/** «НЕДАВНИЕ ЗВОНКИ»: мелкий серый текст на фоне списка, без полосы — как в Telegram iOS. */
+@Composable
+private fun RecentHeader() {
+    val colors = ReachTheme.colors
+    Column {
+        HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
+        Text(
+            stringResource(R.string.calls_recent).uppercase(),
+            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.secondaryLabel,
         )
     }
 }
