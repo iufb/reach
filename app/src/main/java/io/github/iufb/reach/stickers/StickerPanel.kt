@@ -1,5 +1,7 @@
 package io.github.iufb.reach.stickers
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import kotlin.math.roundToInt
 import io.github.iufb.reach.chat.LocalPanelBottomInset
 import androidx.compose.ui.zIndex
@@ -12,7 +14,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.BoxScope
@@ -264,8 +265,8 @@ fun StickerPanel(
 
 /** Положение шапки панели стикеров (#456): сдвиг ряда паков и прокрутка сетки от верха. */
 private class StickerHeader {
-    /** Ряд паков: 0 — на месте, −высота — спрятан. */
-    var stripOffset by mutableFloatStateOf(0f)
+    /** Ряд паков: 0 — на месте, −высота — спрятан. Вверх — сразу выезжает целиком (анимация), вниз — за пальцем. */
+    val strip = Animatable(0f)
     /** Высота поля поиска с отступами, px. */
     var searchHeight by mutableIntStateOf(0)
     var grid: LazyGridState? by mutableStateOf(null)
@@ -463,13 +464,18 @@ private fun BoxScope.StickerBrowse(
     }
     val density = LocalDensity.current
     val stripPx = with(density) { STRIP_HEIGHT.toPx() }
-    LaunchedEffect(searching) { if (searching) header.stripOffset = 0f }
+    LaunchedEffect(searching) { if (searching) header.strip.snapTo(0f) }
     val searchingNow by rememberUpdatedState(searching)
     // Прокрутка вниз прячет ряд паков, вверх — сразу возвращает; у самого верха он едет вместе с сеткой
-    val stripScroll = remember(header, stripPx) {
+    val headerScope = rememberCoroutineScope()
+    val stripScroll = remember(header, stripPx, headerScope) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!searchingNow) header.stripOffset = (header.stripOffset + available.y).coerceIn(-stripPx, 0f)
+                if (searchingNow) return Offset.Zero
+                when {
+                    available.y > 0f && header.strip.targetValue != 0f -> headerScope.launch { header.strip.animateTo(0f, tween(STRIP_SHOW_MS)) }
+                    available.y < 0f -> headerScope.launch { header.strip.snapTo((header.strip.value + available.y).coerceIn(-stripPx, 0f)) }
+                }
                 return Offset.Zero
             }
         }
@@ -505,7 +511,7 @@ private fun BoxScope.StickerBrowse(
                 .offset {
                     val y = when {
                         searching -> header.searchHeight
-                        else -> maxOf(header.stripOffset, -header.contentScroll().toFloat()).roundToInt()
+                        else -> maxOf(header.strip.value, -header.contentScroll().toFloat()).roundToInt()
                     }
                     IntOffset(0, y)
                 }
@@ -733,6 +739,7 @@ private val GRID_PADDING = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp
 /** Колонок в сетке, как в Telegram iOS. */
 private const val COLUMNS = 5
 private val STRIP_HEIGHT = 44.dp
+private const val STRIP_SHOW_MS = 180
 private val ICON_BOX = 38.dp
 private val ICON = 28.dp
 private val TRENDING_CELL = 64.dp

@@ -5,7 +5,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.core.Animatable
@@ -292,13 +291,18 @@ private fun PanelTabs(
 ) {
     val floating = showTabs && tab == PanelTab.Stickers
     val tabsHeight = with(LocalDensity.current) { TABS_BLOCK.toPx() }
-    // 0 — плашка на месте, tabsHeight — ушла вниз
-    var hidden by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(tab, showTabs) { hidden = 0f }
-    val connection = remember(floating, tabsHeight) {
+    // 0 — плашка на месте, tabsHeight — ушла вниз; вверх — сразу возвращается целиком, вниз — за пальцем
+    val hidden = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(tab, showTabs) { hidden.snapTo(0f) }
+    val connection = remember(floating, tabsHeight, scope) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (floating) hidden = (hidden - available.y).coerceIn(0f, tabsHeight)
+                if (!floating) return Offset.Zero
+                when {
+                    available.y > 0f && hidden.targetValue != 0f -> scope.launch { hidden.animateTo(0f, tween(TABS_SHOW_MS)) }
+                    available.y < 0f -> scope.launch { hidden.snapTo((hidden.value - available.y).coerceIn(0f, tabsHeight)) }
+                }
                 return Offset.Zero
             }
         }
@@ -326,8 +330,8 @@ private fun PanelTabs(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
-                        translationY = hidden
-                        alpha = 1f - hidden / tabsHeight
+                        translationY = hidden.value
+                        alpha = 1f - hidden.value / tabsHeight
                     }
                     .padding(top = 2.dp, bottom = 6.dp)
                     .width(TABS_WIDTH),
@@ -398,3 +402,4 @@ private const val YIELD_MAX_MS = 2000L
 
 /** Плашка вкладок с отступами: высота сегментов (36) + 2 сверху + 6 снизу. */
 private val TABS_BLOCK = 44.dp
+private const val TABS_SHOW_MS = 180
