@@ -25,6 +25,7 @@ import io.github.iufb.reach.ui.PerfFlags
 import io.github.iufb.reach.ui.format.AppLanguages
 import io.github.iufb.reach.users.UsersRepository
 import javax.inject.Inject
+import io.github.iufb.reach.ui.ExpressiveFlags
 
 @HiltAndroidApp
 class ReachApp : Application(), SingletonImageLoader.Factory {
@@ -61,6 +62,7 @@ class ReachApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         PerfFlags.init(this)
+        ExpressiveFlags.init(this)
         // Язык интерфейса (#405): с Android 13 его применяет система, на Android 12 — мы
         AppLanguages.applyAtStartup(this)
         // Единые эмодзи (PRODUCT.md §4.5): шрифт Noto из APK вместо системного, на любом устройстве.

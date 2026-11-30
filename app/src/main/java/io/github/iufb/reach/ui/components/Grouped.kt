@@ -40,6 +40,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import io.github.iufb.reach.R
 import io.github.iufb.reach.ui.theme.ReachTheme
+import androidx.compose.ui.graphics.Shape
 
 /** Скругление карточки сгруппированного списка (iOS 26). */
 val GroupedCorner = 26.dp
@@ -145,9 +146,9 @@ fun DialogSystemBars() {
 
 /** Цветной квадрат со значком слева в ячейке, как в настройках iOS. */
 @Composable
-fun CellIcon(icon: Painter, background: Color, modifier: Modifier = Modifier) {
+fun CellIcon(icon: Painter, background: Color, modifier: Modifier = Modifier, shape: Shape = CELL_ICON_SHAPE) {
     Box(
-        modifier.size(CELL_ICON).clip(RoundedCornerShape(8.dp)).background(background),
+        modifier.size(CELL_ICON).clip(shape).background(background),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = Color.White)
@@ -273,4 +274,5 @@ fun GroupedTextField(
 
 private val CELL_HEIGHT = 52.dp
 private val CELL_ICON = 30.dp
+private val CELL_ICON_SHAPE = RoundedCornerShape(8.dp)
 private val ICON_GAP = 14.dp
