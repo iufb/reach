@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +93,7 @@ import io.github.iufb.reach.ui.format.Dates
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import io.github.iufb.reach.ui.components.LoadingIndicator
 
 @Composable
 fun ChatsScreen(
@@ -289,7 +289,7 @@ private fun ChatsBody(
     val isArchive = list == ChatListType.Archive
     val placeholder = Modifier.fillMaxSize().padding(padding)
     when {
-        loggingOut -> Box(placeholder, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        loggingOut -> Box(placeholder, contentAlignment = Alignment.Center) { LoadingIndicator() }
         chats != null && chats.isEmpty() && allLoaded && archive == null -> Column(placeholder) {
             header()
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {

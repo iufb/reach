@@ -40,7 +40,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,6 +84,7 @@ import io.github.iufb.reach.phone.PhoneNumberInput
 import io.github.iufb.reach.ui.format.PhoneMask
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.delay
+import io.github.iufb.reach.ui.components.LoadingIndicator
 
 /*
  * Вход в стиле Telegram iOS (#209), но со своим брендингом: знак Reach вместо логотипа Telegram.
@@ -574,7 +574,7 @@ private fun AuthButton(enabled: Boolean, submitting: Boolean, onClick: () -> Uni
         contentAlignment = Alignment.Center,
     ) {
         if (submitting) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = colors.onAccent, strokeWidth = 2.dp)
+            LoadingIndicator(color = colors.onAccent, size = 26.dp)
         } else {
             Text(
                 label ?: stringResource(R.string.auth_next),
@@ -619,7 +619,7 @@ private fun AuthErrorText(text: String) {
 @Composable
 fun LoadingScreen() {
     Box(Modifier.fillMaxSize().background(ReachTheme.colors.background), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = ReachTheme.colors.accent)
+        LoadingIndicator()
     }
 }
 

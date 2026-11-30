@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -71,6 +70,7 @@ import io.github.iufb.reach.ui.components.glassSource
 import io.github.iufb.reach.ui.components.skeletonFraction
 import io.github.iufb.reach.ui.theme.CellIconColors
 import io.github.iufb.reach.ui.theme.ReachTheme
+import io.github.iufb.reach.ui.components.LoadingIndicator
 
 /**
  * Настройки как в Telegram iOS: крупная шапка с аватаром, именем и номером, ниже — сгруппированные
@@ -122,7 +122,7 @@ fun SettingsScreen(
         Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
             val me = profile
             if (loggingOut) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center), color = colors.accent)
+                LoadingIndicator(Modifier.align(Alignment.Center))
             } else {
                 // Профиль обычно приходит за кадр-другой: скелетон — только если дольше SkeletonDelayMs
                 SkeletonCrossfade(loading = me == null, modifier = Modifier.fillMaxSize(), skeleton = { SettingsSkeleton() }) {

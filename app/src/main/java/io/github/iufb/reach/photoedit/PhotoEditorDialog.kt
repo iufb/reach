@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -90,6 +89,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import io.github.iufb.reach.ui.components.LoadingIndicator
 
 /** Инструмент редактора. */
 private enum class Tool { Crop, Draw, Text, Filter }
@@ -182,7 +182,7 @@ fun PhotoEditorDialog(
                 }
                 val bitmap = source
                 if (bitmap == null) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = EDITOR_CONTENT) }
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator(color = EDITOR_CONTENT) }
                     EditorBottomBar(tool, onSelect = {}, onCancel = onCancel, onDone = {}, doneEnabled = false)
                     return@Column
                 }
