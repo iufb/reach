@@ -870,7 +870,6 @@
     <string name="call_rate_skip">Пропустить</string>
     <string name="call_bar">Нажмите, чтобы вернуться к звонку</string>
     <string name="call_mic_permission">Разрешите доступ к микрофону, чтобы звонить.</string>
-    <string name="call_video_soon">Видеозвонки скоро появятся</string>
     <string name="notification_channel_calls_ongoing">Текущие звонки</string>
     <string name="profile_action_call">звонок</string>
     <string name="call_status_incoming">Входящий звонок</string>
@@ -914,4 +913,10 @@
     <string name="calls_with_duration">%1$s (%2$s)</string>
     <string name="calls_info">Информация</string>
     <string name="calls_delete_entry">Удалить из истории звонков</string>
+    <!-- Видеозвонки (#411) -->
+    <string name="call_camera_permission">Разрешите доступ к камере, чтобы включить видео.</string>
+    <string name="profile_action_video">видео</string>
+    <string name="call_flip">камера</string>
+    <string name="call_video_off">Собеседник выключил камеру</string>
+    <string name="call_status_video_incoming">Входящий видеозвонок</string>
 </resources>

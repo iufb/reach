@@ -46,7 +46,7 @@ object CallNotifications {
                 .setFullScreenIntent(open, true)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_CALL)
-                .setContentText(context.getString(R.string.call_status_incoming))
+                .setContentText(context.getString(if (call.isVideo) R.string.call_status_video_incoming else R.string.call_status_incoming))
                 .setStyle(Notification.CallStyle.forIncomingCall(person, decline, answer))
                 .build()
                 .apply { flags = flags or Notification.FLAG_INSISTENT }

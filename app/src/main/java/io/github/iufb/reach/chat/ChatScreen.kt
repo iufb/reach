@@ -166,7 +166,9 @@ fun ChatScreen(
 ) {
     val canCall by viewModel.canCall.collectAsStateWithLifecycle()
     val startCall = rememberStartCall(onStarted = onOpenCall)
-    val callBack = { viewModel.callUserId?.let(startCall) ?: Unit }
+    val startVideoCall = rememberStartCall(onStarted = onOpenCall, video = true)
+    // Перезвонить тем же видом звонка: на видеозвонок — видео (#411)
+    val callBack = { video: Boolean -> viewModel.callUserId?.let(if (video) startVideoCall else startCall) ?: Unit }
     LaunchedEffect(forwardedTo) {
         if (forwardedTo != null) {
             delay(TOAST_MS)
@@ -320,7 +322,7 @@ fun ChatScreen(
             header = header,
             onOpenProfile = { chat?.let { onOpenProfile(it.id) } },
             onOpenScheduled = { chat?.let { onOpenScheduled(it.id) } },
-            onCall = if (canCall) callBack else null,
+            onCall = if (canCall) ({ callBack(false) }) else null,
             scopeTitle = when (viewModel.scope) {
                 ChatScope.Whole -> null
                 is ChatScope.Thread -> stringResource(R.string.comments_title)
@@ -407,7 +409,7 @@ fun ChatScreen(
             },
             interactions = MessageInteractions(
                 menu = menu,
-                onCallBack = { callBack() },
+                onCallBack = { video -> callBack(video) },
                 onOpenMenu = viewModel::openMenu,
                 onDismissMenu = viewModel::closeMenu,
                 onReact = viewModel::toggleReaction,
@@ -773,7 +775,7 @@ internal class MessageInteractions(
     /** Тап по стикеру: название пака. */
     val onStickerClick: (StickerInfo) -> Unit = {},
     /** «Перезвонить» в пузыре звонка (#412). */
-    val onCallBack: () -> Unit = {},
+    val onCallBack: (video: Boolean) -> Unit = {},
     /** Что играет в аудиоплеере (только этот чат). */
     val audio: AudioState = AudioState(),
     val onAudioToggle: (Message) -> Unit = {},
@@ -1690,7 +1692,7 @@ private fun MessageContent(
         is MessageBody.Call -> CallMessageView(
             body,
             isOutgoing = message.isOutgoing,
-            onCallBack = { if (interactions.selection.isEmpty()) interactions.onCallBack() },
+            onCallBack = { if (interactions.selection.isEmpty()) interactions.onCallBack(body.isVideo) },
             modifier = Modifier.messageLongPress(message, interactions),
         )
         is MessageBody.Unsupported -> {

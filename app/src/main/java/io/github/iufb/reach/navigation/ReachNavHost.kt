@@ -46,6 +46,7 @@ import io.github.iufb.reach.auth.UnsupportedAuthScreen
 import io.github.iufb.reach.calls.CallBar
 import io.github.iufb.reach.calls.CallPhase
 import io.github.iufb.reach.calls.CallScreen
+import io.github.iufb.reach.calls.rememberInPictureInPicture
 import io.github.iufb.reach.calls.CallViewModel
 import io.github.iufb.reach.chat.ChatScreen
 import io.github.iufb.reach.chat.ScheduledScreen
@@ -344,6 +345,11 @@ fun ReachNavHost(
     val incomingId = call?.takeIf { it.phase == CallPhase.Incoming }?.callId
     LaunchedEffect(incomingId, authState) {
         if (incomingId != null && authState == AuthState.Ready) navController.navigate(CallRoute) { launchSingleTop = true }
+    }
+    // Ушли в «картинку в картинке» во время видеозвонка с другого экрана — в окошке должен быть звонок (#411)
+    val inPip = rememberInPictureInPicture()
+    LaunchedEffect(inPip) {
+        if (inPip && call?.hasVideo == true) navController.navigate(CallRoute) { launchSingleTop = true }
     }
     // Тап по уведомлению звонка
     LaunchedEffect(openCall, authState, call != null) {

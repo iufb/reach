@@ -1,12 +1,10 @@
 package io.github.iufb.reach.calls
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.draw.rotate
-import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -52,6 +50,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -89,23 +91,62 @@ fun CallScreen(onBack: () -> Unit, viewModel: CallViewModel = hiltViewModel()) {
     val name = user?.fullName.orEmpty()
     var emojiInfo by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    // Ответ на входящий: без микрофона tgcalls не запустить — сначала разрешение (#410)
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) viewModel.accept() else Toast.makeText(context, R.string.call_mic_permission, Toast.LENGTH_SHORT).show()
+    // Ответ на входящий: без микрофона tgcalls не запустить — сначала разрешение (#410); на видеозвонок — и камера
+    val acceptPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (context.granted(Manifest.permission.RECORD_AUDIO)) viewModel.accept()
+        else Toast.makeText(context, R.string.call_mic_permission, Toast.LENGTH_SHORT).show()
     }
     val onAccept = {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            viewModel.accept()
-        } else {
-            micPermission.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        val needed = listOfNotNull(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA.takeIf { current.isVideo })
+            .filterNot(context::granted)
+        if (needed.isEmpty()) viewModel.accept() else acceptPermissions.launch(needed.toTypedArray())
     }
+    // Камера посреди звонка (#411)
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.toggleVideo() else Toast.makeText(context, R.string.call_camera_permission, Toast.LENGTH_SHORT).show()
+    }
+    val onVideo = {
+        if (current.videoOn || context.granted(Manifest.permission.CAMERA)) viewModel.toggleVideo()
+        else cameraPermission.launch(Manifest.permission.CAMERA)
+    }
+    val density = LocalDensity.current
+    val statusBar = WindowInsets.statusBars.getTop(density)
+    val navBar = WindowInsets.navigationBars.getBottom(density)
 
+    // «Картинка в картинке» (#411): только видео собеседника (или своё), без кнопок
+    if (rememberInPictureInPicture() && current.hasVideo) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (current.remoteVideo) CallVideoView(viewModel.remoteVideo, Modifier.fillMaxSize())
+            else CallVideoView(viewModel.localVideo, Modifier.fillMaxSize(), mirror = current.frontCamera)
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().background(backgroundBrush(current))) {
+        // Видео (#411): собеседника — во весь экран, своё — окошком; пока собеседник без видео, своё во весь экран
+        val fullScreenVideo = current.remoteVideo || current.videoOn
+        if (current.remoteVideo) {
+            CallVideoView(viewModel.remoteVideo, Modifier.fillMaxSize())
+        } else if (current.videoOn) {
+            CallVideoView(viewModel.localVideo, Modifier.fillMaxSize(), mirror = current.frontCamera)
+        }
+        if (fullScreenVideo) {
+            // Затемнение сверху и снизу — чтобы на светлом видео читались имя и кнопки
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.25f to Color.Transparent, 0.7f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
+        }
+        if (current.remoteVideo && current.videoOn) {
+            LocalVideoPip(viewModel.localVideo, mirror = current.frontCamera, top = statusBar + with(density) { 56.dp.roundToPx() }, bottom = navBar + with(density) { 150.dp.roundToPx() })
+        }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             TopRow(current, onBack = onBack, onEmoji = { emojiInfo = true })
+            if (fullScreenVideo) {
+                // На видео — имя и статус сверху, без аватара, как в Telegram iOS
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Status(current, Modifier.padding(top = 4.dp))
+                }
+            }
             Spacer(Modifier.weight(1f))
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!fullScreenVideo) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.size(AVATAR + 28.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
@@ -125,6 +166,10 @@ fun CallScreen(onBack: () -> Unit, viewModel: CallViewModel = hiltViewModel()) {
                 AnimatedVisibility(current.remoteMuted && current.phase == CallPhase.Active, enter = fadeIn(), exit = fadeOut()) {
                     Hint(stringResource(R.string.call_remote_muted), Modifier.padding(top = 16.dp))
                 }
+                // Видеозвонок, а собеседник без камеры
+                AnimatedVisibility(current.isVideo && current.phase == CallPhase.Active && !current.remoteVideo, enter = fadeIn(), exit = fadeOut()) {
+                    Hint(stringResource(R.string.call_video_off), Modifier.padding(top = 12.dp))
+                }
             }
             Spacer(Modifier.weight(1.3f))
             if (current.phase == CallPhase.Incoming) {
@@ -133,7 +178,8 @@ fun CallScreen(onBack: () -> Unit, viewModel: CallViewModel = hiltViewModel()) {
                 Buttons(
                     call = current,
                     onSpeaker = viewModel::toggleSpeaker,
-                    onVideo = { Toast.makeText(context, R.string.call_video_soon, Toast.LENGTH_SHORT).show() },
+                    onFlip = viewModel::switchCamera,
+                    onVideo = onVideo,
                     onMute = viewModel::toggleMute,
                     onEnd = viewModel::hangUp,
                 )
@@ -185,7 +231,8 @@ private fun Status(call: CallUi, modifier: Modifier) {
             Spacer(Modifier.width(6.dp))
             Text(timer(call.connectedAt), color = Color.White, fontSize = 17.sp)
         } else {
-            Text(stringResource(callStatusRes(call.phase)), color = Color.White, fontSize = 17.sp)
+            val status = if (call.phase == CallPhase.Incoming && call.isVideo) R.string.call_status_video_incoming else callStatusRes(call.phase)
+            Text(stringResource(status), color = Color.White, fontSize = 17.sp)
             if (!call.isEnded) LoadingDots(Modifier.padding(start = 6.dp))
         }
     }
@@ -247,15 +294,20 @@ private fun Hint(text: String, modifier: Modifier) {
 }
 
 @Composable
-private fun Buttons(call: CallUi, onSpeaker: () -> Unit, onVideo: () -> Unit, onMute: () -> Unit, onEnd: () -> Unit) {
+private fun Buttons(call: CallUi, onSpeaker: () -> Unit, onFlip: () -> Unit, onVideo: () -> Unit, onMute: () -> Unit, onEnd: () -> Unit) {
     val ended = call.isEnded
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         val speakerLabel = if (call.route?.kind == AudioRoute.Kind.Bluetooth) R.string.call_audio else R.string.call_speaker
-        CallButton(R.drawable.ic_speaker, speakerLabel, active = call.isSpeaker, enabled = !ended, onClick = onSpeaker)
-        CallButton(R.drawable.ic_videocam, R.string.call_video, active = false, enabled = !ended, onClick = onVideo)
+        // С камерой первая кнопка — смена камеры, как в Telegram iOS
+        if (call.videoOn) {
+            CallButton(R.drawable.ic_camera_switch, R.string.call_flip, active = false, enabled = !ended, onClick = onFlip)
+        } else {
+            CallButton(R.drawable.ic_speaker, speakerLabel, active = call.isSpeaker, enabled = !ended, onClick = onSpeaker)
+        }
+        CallButton(R.drawable.ic_videocam, R.string.call_video, active = call.videoOn, enabled = !ended, onClick = onVideo)
         CallButton(
             if (call.muted) R.drawable.ic_mic_off else R.drawable.ic_mic,
             if (call.muted) R.string.call_unmute else R.string.call_mute,

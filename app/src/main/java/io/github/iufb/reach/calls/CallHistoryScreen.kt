@@ -98,6 +98,7 @@ fun CallHistoryScreen(
     var armed by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val startCall = rememberStartCall(onStarted = onOpenCall)
+    val startVideoCall = rememberStartCall(onStarted = onOpenCall, video = true)
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
     val colors = ReachTheme.colors
@@ -148,7 +149,8 @@ fun CallHistoryScreen(
                                 when {
                                     armed != null -> armed = null
                                     editing -> Unit
-                                    else -> startCall(group.latest.userId)
+                                    // Перезвон тем же видом: на видеозвонок — видео (#411)
+                                    else -> (if (group.latest.isVideo) startVideoCall else startCall)(group.latest.userId)
                                 }
                             },
                             onInfo = { onOpenProfile(group.latest.userId) },

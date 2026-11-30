@@ -10,6 +10,11 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.iufb.reach.core.td.TdClient
 import io.github.iufb.reach.core.voip.CallInstance
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import android.Manifest
+import io.github.iufb.reach.core.voip.VideoSinkProxy
+import io.github.iufb.reach.core.voip.VideoCapture
 import io.github.iufb.reach.core.voip.TgCalls
 import io.github.iufb.reach.di.ApplicationScope
 import io.github.iufb.reach.errors.UserErrors
@@ -57,6 +62,11 @@ class CallManager @Inject constructor(
     val call: StateFlow<CallUi?> = _call.asStateFlow()
 
     private var instance: CallInstance? = null
+
+    /** Кадры своей камеры и собеседника: натив пишет сюда, экран подключает рендеры (#411). */
+    val localVideo = VideoSinkProxy()
+    val remoteVideo = VideoSinkProxy()
+    private var capture: VideoCapture? = null
     /** Сигнализация, пришедшая до запуска tgcalls. */
     private val pendingSignaling = mutableListOf<ByteArray>()
     private var hangUpRequested = false
@@ -79,8 +89,11 @@ class CallManager @Inject constructor(
         scope.launch { telecom.routes.collect { routes -> _call.update { it?.copy(routes = routes) } } }
     }
 
-    /** Исходящий аудиозвонок. Разрешение `RECORD_AUDIO` проверяет вызывающий. Уже есть звонок — ничего. */
-    fun startCall(userId: Long) {
+    /**
+     * Исходящий звонок; [video] — видеозвонок с включённой фронтальной камерой. Разрешения `RECORD_AUDIO`
+     * (и `CAMERA` для видео) проверяет вызывающий. Уже есть звонок — ничего.
+     */
+    fun startCall(userId: Long, video: Boolean = false) {
         scope.launch {
             val current = _call.value
             if (current != null && !current.isEnded) return@launch
@@ -91,11 +104,13 @@ class CallManager @Inject constructor(
                 _call.value = CallUi(0, userId, true, CallPhase.Ended(EndReason.Failed), error = it.message)
                 return@launch
             }
-            _call.value = CallUi(callId = 0, userId = userId, isOutgoing = true, phase = CallPhase.Requesting)
+            _call.value = CallUi(callId = 0, userId = userId, isOutgoing = true, phase = CallPhase.Requesting, isVideo = video)
             val name = users.users.value[userId]?.fullName.orEmpty()
             showNotification(name)
             telecom.start(scope, name, userId, outgoing = true, onSystemDisconnect = { scope.launch { hangUp() } })
-            runCatching { td.send(TdApi.CreateCall(userId, protocol, false)) }
+            // Превью своей камеры — сразу, ещё до ответа, как в Telegram
+            if (video) enableVideo()
+            runCatching { td.send(TdApi.CreateCall(userId, protocol, video)) }
                 .onSuccess { result ->
                     if (_call.value?.callId == 0) _call.update { it?.copy(callId = result.id) }
                     if (hangUpRequested) discard()
@@ -133,6 +148,8 @@ class CallManager @Inject constructor(
                 return@launch
             }
             _call.value = call.copy(phase = CallPhase.ExchangingKeys)
+            // На видеозвонок отвечаем с камерой, если она разрешена
+            if (call.isVideo && hasCameraPermission()) enableVideo()
             // Служба уже есть (уведомление входящего) — перезапуск переведёт её на тип с микрофоном
             CallService.start(context)
             telecom.answer(scope)
@@ -152,6 +169,48 @@ class CallManager @Inject constructor(
             _call.value = call.copy(muted = muted)
         }
     }
+
+    /** Включить / выключить свою камеру. Разрешение `CAMERA` проверяет вызывающий. */
+    fun toggleVideo() {
+        scope.launch {
+            val call = _call.value ?: return@launch
+            if (call.isEnded) return@launch
+            if (call.videoOn) disableVideo() else enableVideo()
+        }
+    }
+
+    /** Фронтальная ↔ основная камера. */
+    fun switchCamera() {
+        scope.launch {
+            val call = _call.value ?: return@launch
+            val camera = capture ?: return@launch
+            camera.switchCamera(!call.frontCamera)
+            _call.value = call.copy(frontCamera = !call.frontCamera)
+        }
+    }
+
+    private fun enableVideo() {
+        if (capture == null) {
+            capture = runCatching { VideoCapture.create(localVideo, front = true) }
+                .onFailure { Log.w(TAG, "camera", it) }
+                .getOrNull() ?: return
+        }
+        instance?.setVideoCapture(capture)
+        _call.update { it?.copy(videoOn = true, frontCamera = true) }
+        // Видео смотрят с руки — звук на динамик, как в Telegram
+        if (_call.value?.isSpeaker == false) telecom.toggleSpeaker(scope)
+        CallService.start(context)
+    }
+
+    private fun disableVideo() {
+        instance?.setVideoCapture(null)
+        capture?.release()
+        capture = null
+        _call.update { it?.copy(videoOn = false) }
+    }
+
+    private fun hasCameraPermission() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
     fun toggleSpeaker() {
         scope.launch { telecom.toggleSpeaker(scope) }
@@ -188,7 +247,7 @@ class CallManager @Inject constructor(
         stopRingback()
         val relay = instance?.preferredRelayId() ?: 0L
         val duration = call.connectedAt?.let { ((SystemClock.elapsedRealtime() - it) / 1000).toInt() } ?: 0
-        runCatching { td.send(TdApi.DiscardCall(call.callId, false, "", duration, false, relay)) }
+        runCatching { td.send(TdApi.DiscardCall(call.callId, false, "", duration, call.isVideo || call.videoOn, relay)) }
             .onFailure {
                 Log.w(TAG, "discardCall", it)
                 finish(EndReason.HungUp, needRating = false)
@@ -269,7 +328,7 @@ class CallManager @Inject constructor(
             scope.launch { runCatching { td.send(TdApi.DiscardCall(call.id, false, "", 0, false, 0)) } }
             return
         }
-        _call.value = CallUi(callId = call.id, userId = call.userId, isOutgoing = false, phase = CallPhase.Incoming)
+        _call.value = CallUi(callId = call.id, userId = call.userId, isOutgoing = false, phase = CallPhase.Incoming, isVideo = call.isVideo)
         val name = users.users.value[call.userId]?.fullName.orEmpty()
         showNotification(name)
         telecom.start(
@@ -324,6 +383,8 @@ class CallManager @Inject constructor(
                 networkType = networkType(),
                 muted = _call.value?.muted == true,
                 listener = Listener(callId),
+                remoteSink = remoteVideo,
+                capture = capture,
             )
         }.onFailure { Log.e(TAG, "tgcalls start", it) }.getOrNull()
         if (instance == null) {
@@ -375,6 +436,10 @@ class CallManager @Inject constructor(
             scope.launch { if (_call.value?.callId == callId) _call.update { it?.copy(remoteMuted = muted) } }
         }
 
+        override fun onRemoteVideo(active: Boolean) {
+            scope.launch { if (_call.value?.callId == callId) _call.update { it?.copy(remoteVideo = active) } }
+        }
+
         override fun onStopped(debugLog: String) {
             scope.launch {
                 if (sendDebugLog && debugLog.isNotEmpty()) {
@@ -389,10 +454,12 @@ class CallManager @Inject constructor(
         stopRingback()
         instance?.stop()
         instance = null
+        capture?.release()
+        capture = null
         pendingSignaling.clear()
         telecom.stop()
         if (reason == EndReason.Declined) playTone(ToneGenerator.TONE_SUP_BUSY, BUSY_TONE_MS)
-        _call.update { it?.copy(phase = CallPhase.Ended(reason), needRating = needRating, error = error) }
+        _call.update { it?.copy(phase = CallPhase.Ended(reason), needRating = needRating, error = error, videoOn = false, remoteVideo = false) }
         // CallService останавливается сам, увидев Ended: stopService до startForeground уронил бы процесс.
         // Уведомление без службы (входящий из фона) убираем сами
         CallNotifications.cancel(context)
@@ -407,6 +474,8 @@ class CallManager @Inject constructor(
     private fun reset() {
         instance?.stop()
         instance = null
+        capture?.release()
+        capture = null
         pendingSignaling.clear()
         hangUpRequested = false
         hungUpLocally = false

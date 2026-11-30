@@ -22,6 +22,7 @@
          BLUETOOTH_CONNECT приносит core-telecom -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Экран входящего звонка поверх блокировки (#410); с Android 14 вне Play пользователь может выключить -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -37,7 +38,8 @@
         android:theme="@style/Theme.Reach">
         <activity
             android:name=".MainActivity"
-            android:configChanges="locale|layoutDirection"
+            android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:supportsPictureInPicture="true"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
@@ -87,7 +89,7 @@
         <service
             android:name=".calls.CallService"
             android:exported="false"
-            android:foregroundServiceType="phoneCall|microphone" />
+            android:foregroundServiceType="phoneCall|microphone|camera" />
 
         <!-- «Отклонить» во входящем звонке (#410) -->
         <receiver

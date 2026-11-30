@@ -72,6 +72,8 @@ data class Profile(
     val isBlocked: Boolean? = null,
     /** Можно позвонить (`userFullInfo.canBeCalled`, не ты сам) — #409. */
     val canCall: Boolean = false,
+    /** Можно видеозвонок (`userFullInfo.supportsVideoCalls`) — #411. */
+    val canVideoCall: Boolean = false,
     /** Группа или канал: есть экран участников. */
     val canOpenMembers: Boolean = false,
     /** Состоишь в группе / канале: можно выйти. */
@@ -162,6 +164,7 @@ class ProfileViewModel @Inject constructor(
                 lastName = user.lastName,
                 isBlocked = info.isBlocked.takeIf { me != 0L && user.id != me },
                 canCall = info.canBeCalled && me != 0L && user.id != me,
+                canVideoCall = info.canBeCalled && info.supportsVideoCalls && me != 0L && user.id != me,
             )
             chat != null -> Profile(
                 title = chat.title,

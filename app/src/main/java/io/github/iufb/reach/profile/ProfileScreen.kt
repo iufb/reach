@@ -132,6 +132,9 @@ fun ProfileScreen(
     // Звонок: сначала микрофон, потом экран звонка (#409)
     val startCall = rememberStartCall(onStarted = onOpenCall)
     val onCall = { viewModel.userId?.let(startCall) ?: Unit }
+    // Видеозвонок: ещё и камера (#411)
+    val startVideoCall = rememberStartCall(onStarted = onOpenCall, video = true)
+    val onVideoCall = { viewModel.userId?.let(startVideoCall) ?: Unit }
     val counts by gallery.counts.collectAsStateWithLifecycle()
     val pages by gallery.pages.collectAsStateWithLifecycle()
     val downloads by gallery.downloads.collectAsStateWithLifecycle()
@@ -201,6 +204,7 @@ fun ProfileScreen(
                             current,
                             onWrite = viewModel::write,
                             onCall = onCall,
+                            onVideoCall = onVideoCall,
                             onToggleMute = { current.isMuted?.let { viewModel.setNotificationsEnabled(it) } },
                             onMore = if (more.isNotEmpty()) ({ moreSheet = true }) else null,
                         )
@@ -328,12 +332,13 @@ private fun Header(profile: Profile, title: String, onPhoto: () -> Unit, modifie
     }
 }
 
-/** Ряд кнопок под шапкой: «сообщение», «звонок», звук, «ещё». Нет ни одной — ряда нет. */
+/** Ряд кнопок под шапкой: «сообщение», «звонок», «видео», звук, «ещё». Нет ни одной — ряда нет. */
 @Composable
-private fun Actions(profile: Profile, onWrite: () -> Unit, onCall: () -> Unit, onToggleMute: () -> Unit, onMore: (() -> Unit)?) {
+private fun Actions(profile: Profile, onWrite: () -> Unit, onCall: () -> Unit, onVideoCall: () -> Unit, onToggleMute: () -> Unit, onMore: (() -> Unit)?) {
     val buttons = buildList {
         if (profile.canWrite) add(ActionButton(R.drawable.ic_tab_chats, R.string.profile_action_message, onWrite))
         if (profile.canCall) add(ActionButton(R.drawable.ic_call, R.string.profile_action_call, onCall))
+        if (profile.canVideoCall) add(ActionButton(R.drawable.ic_videocam, R.string.profile_action_video, onVideoCall))
         profile.isMuted?.let { muted ->
             add(
                 ActionButton(

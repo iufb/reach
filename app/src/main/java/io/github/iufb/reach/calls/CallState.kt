@@ -58,7 +58,16 @@ data class CallUi(
     val needRating: Boolean = false,
     /** Текст ошибки TDLib для [EndReason.Failed]. */
     val error: String? = null,
+    /** Звонок начат как видеозвонок (`call.isVideo`) — для входящего, истории и `discardCall`. */
+    val isVideo: Boolean = false,
+    /** Своя камера включена (#411). */
+    val videoOn: Boolean = false,
+    val frontCamera: Boolean = true,
+    /** Собеседник шлёт видео. */
+    val remoteVideo: Boolean = false,
 ) {
     val isEnded: Boolean get() = phase is CallPhase.Ended
     val isSpeaker: Boolean get() = route?.kind == AudioRoute.Kind.Speaker
+    /** На экране есть видео — своё или собеседника. */
+    val hasVideo: Boolean get() = videoOn || remoteVideo
 }

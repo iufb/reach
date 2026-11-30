@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.iufb.reach.calls.CallManager
+import io.github.iufb.reach.calls.callPipParams
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lastLocales = resources.configuration.locales
         // 12/24 часа в датах на английском — как в системе (#405); читается при каждом пересоздании
         Dates.use24Hour = android.text.format.DateFormat.is24HourFormat(this)
         holdSplashUntilAuthKnown()
@@ -129,10 +131,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Смена языка приходит сюда, а не пересозданием активити (`configChanges`, #430). */
+    /**
+     * Смена языка приходит сюда, а не пересозданием активити (`configChanges`, #430). Сюда же — размер окна
+     * («картинка в картинке» видеозвонка, #411): язык тогда не трогаем.
+     */
     override fun onConfigurationChanged(newConfig: Configuration) {
+        val localeChanged = newConfig.locales != lastLocales
+        lastLocales = newConfig.locales
         super.onConfigurationChanged(newConfig)
+        if (!localeChanged) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) AppLanguages.changed() else AppLanguages.reapplyLegacy(this)
+    }
+
+    private var lastLocales: android.os.LocaleList? = null
+
+    /** Видеозвонок, а пользователь уходит из приложения — видео остаётся окошком (до Android 12; дальше — autoEnter). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val call = calls.call.value
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && call != null && !call.isEnded && call.hasVideo) {
+            runCatching { enterPictureInPictureMode(callPipParams(autoEnter = false)) }
+        }
     }
 
     /**
@@ -222,6 +241,14 @@ class MainActivity : ComponentActivity() {
             calls.call.map { it != null && !it.isEnded }.distinctUntilChanged().collect { active ->
                 setShowWhenLocked(active)
                 setTurnScreenOn(active)
+            }
+        }
+        // Пока на экране видео звонка, домой — «картинка в картинке» (Android 12+, #411)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            lifecycleScope.launch {
+                calls.call.map { it != null && !it.isEnded && it.hasVideo }.distinctUntilChanged().collect { video ->
+                    runCatching { setPictureInPictureParams(callPipParams(autoEnter = video)) }
+                }
             }
         }
     }

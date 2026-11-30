@@ -20,7 +20,15 @@ class CallViewModel @Inject constructor(private val calls: CallManager, users: U
     val user: StateFlow<User?> = combine(calls.call, users.users) { call, all -> call?.let { all[it.userId] } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, calls.call.value?.let { users.users.value[it.userId] })
 
-    fun startCall(userId: Long) = calls.startCall(userId)
+    fun startCall(userId: Long, video: Boolean = false) = calls.startCall(userId, video)
+
+    /** Кадры своей камеры и собеседника для рендеров экрана (#411). */
+    val localVideo = calls.localVideo
+    val remoteVideo = calls.remoteVideo
+
+    fun toggleVideo() = calls.toggleVideo()
+
+    fun switchCamera() = calls.switchCamera()
 
     fun hangUp() = calls.hangUp()
 
