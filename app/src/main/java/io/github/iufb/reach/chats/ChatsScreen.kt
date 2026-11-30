@@ -140,6 +140,7 @@ fun ChatsScreen(
         onNewMessage = onNewMessage,
         tabs = tabs,
         onSelectList = viewModel::selectList,
+        onOpenMessage = onOpenMessage,
     )
     menuChat?.let { chat ->
         ChatMenuSheet(chat, list, ChatMenuActions(
@@ -173,6 +174,7 @@ private fun ChatsContent(
     onSelectTab: (MainTab) -> Unit = {},
     onNewMessage: () -> Unit = {},
     tabs: List<FolderTab> = emptyList(),
+    onOpenMessage: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
     onSelectList: (ChatListType) -> Unit = {},
 ) {
     val colors = ReachTheme.colors
