@@ -101,12 +101,13 @@ private fun AvatarPreview() {
  * лежит на краю круга, обведена цветом фона [ring].
  *
  * Появляется и гаснет морфингом Expressive (ADR-0016): вырастает из soft burst с поворотом и пружиной
- * перетекает в круг, гаснет обратно с уменьшением и прозрачностью. Обводка морфится той же фигурой.
+ * перетекает в круг (defaultSpatial), гаснет обратно с уменьшением и прозрачностью. Обводка морфится той же фигурой.
  * В покое — ровные круги, как раньше. Уже «в сети» при первом показе (прокрутка списка) — без анимации.
  */
 @Composable
 fun OnlineAvatar(online: Boolean, size: Dp, ring: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shown by animateFloatAsState(if (online) 1f else 0f, ReachMotion.fastSpatial(), label = "online")
+    // defaultSpatial, а не fast: на точке ~16 dp быстрая пружина проходит за пару кадров, и морфинг не виден
+    val shown by animateFloatAsState(if (online) 1f else 0f, ReachMotion.defaultSpatial(), label = "online")
     Box(modifier.size(size)) {
         content()
         if (shown > 0f) {
