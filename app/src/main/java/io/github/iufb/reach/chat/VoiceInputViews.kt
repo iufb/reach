@@ -15,13 +15,11 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -109,13 +107,14 @@ import io.github.iufb.reach.chats.formatDuration
 import io.github.iufb.reach.media.RecorderState
 import io.github.iufb.reach.ui.components.PillHeight
 import io.github.iufb.reach.ui.components.glass
+import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * Запись голосового или видеокружка в поле ввода. Вид ([MicButton], [RecordingBar]) от режима
@@ -209,7 +208,7 @@ internal class RecordingUi(private val scope: CoroutineScope) {
         val fromY = dragY
         if (fromX == 0f && fromY == 0f) return
         springJob = scope.launch {
-            animate(1f, 0f, animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) { v, _ ->
+            animate(1f, 0f, animationSpec = ReachMotion.defaultSpatial()) { v, _ ->
                 dragX = fromX * v
                 dragY = fromY * v
             }
@@ -401,7 +400,7 @@ private fun BigCircle(voice: VoiceInput, ui: RecordingUi) {
     LaunchedEffect(target) {
         scale.animateTo(
             target,
-            if (target == 0f) tween(CIRCLE_OUT_MS, easing = FastOutLinearInEasing) else spring(dampingRatio = 0.6f, stiffness = 420f),
+            if (target == 0f) tween(CIRCLE_OUT_MS, easing = FastOutLinearInEasing) else ReachMotion.fastSpatial(),
         )
     }
     if (target == 0f && scale.targetValue == 0f && !scale.isRunning) return
@@ -488,7 +487,7 @@ private fun LockCapsule(voice: VoiceInput, ui: RecordingUi) {
     val visible = recording != null
     val appear = remember { Animatable(0f) }
     LaunchedEffect(visible) {
-        appear.animateTo(if (visible) 1f else 0f, if (visible) spring(dampingRatio = 0.7f, stiffness = 380f) else tween(CIRCLE_OUT_MS))
+        appear.animateTo(if (visible) 1f else 0f, if (visible) ReachMotion.defaultSpatial() else tween(CIRCLE_OUT_MS))
     }
     if (!visible && appear.targetValue == 0f && !appear.isRunning) return
     val locked = recording?.locked == true

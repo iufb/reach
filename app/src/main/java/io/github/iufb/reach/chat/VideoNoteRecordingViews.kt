@@ -10,7 +10,6 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -75,13 +74,14 @@ import io.github.iufb.reach.media.VideoNoteCamera.Outcome
 import io.github.iufb.reach.media.VideoNoteCamera.Phase
 import io.github.iufb.reach.ui.components.glass
 import io.github.iufb.reach.ui.components.glassBackdrop
+import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 
 /**
  * Запись кружка поверх ленты, как в Telegram iOS: лента уходит под размытый фон, крупный круг
@@ -103,7 +103,7 @@ internal fun VideoNoteCameraOverlay(camera: VideoNoteCamera, composerHeight: Dp,
     LaunchedEffect(active) {
         if (active) {
             leave.snapTo(0f)
-            enter.animateTo(1f, spring(dampingRatio = ENTER_DAMPING, stiffness = ENTER_STIFFNESS))
+            enter.animateTo(1f, ReachMotion.defaultSpatial())
         } else if (enter.value > 0f) {
             exit = camera.outcome ?: Outcome.Discard
             if (exit == Outcome.Send) {
@@ -434,8 +434,6 @@ private val FEED_NOTE_BOTTOM = 8.dp
 // Тайминги — на глаз по поведению Telegram iOS, без видеорефа (#297); сверить, когда будет видео
 private const val ENTER_FROM = 0.2f
 private const val ENTER_ALPHA_PART = 0.35f
-private const val ENTER_DAMPING = 0.72f
-private const val ENTER_STIFFNESS = 380f
 private const val CONTROLS_DELAY_PART = 0.5f
 private const val CONTROLS_FROM = 0.6f
 private const val CANCEL_MS = 220
