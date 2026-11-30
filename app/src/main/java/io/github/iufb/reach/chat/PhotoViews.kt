@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +61,28 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import kotlin.coroutines.resume
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import android.view.ViewTreeObserver
+import android.view.View
+import kotlin.math.max
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
@@ -141,38 +161,146 @@ internal fun PhotoViewer(photos: List<PhotoInfo>, initial: Int, onDismiss: () ->
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MediaViewer(items: List<ViewerItem>, initial: Int, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val startPage = initial.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    // Откуда вылетаем (#445): границы миниатюры на экране; нет миниатюры — просто проявляемся
+    val source = remember { items.getOrNull(startPage)?.let { MediaTransitions.bounds[it.transitionKey] } }
+    // 0 — медиа в границах миниатюры, 1 — во весь экран
+    val progress = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf<ThumbBounds?>(null) }
+    val pager = rememberPagerState(initialPage = startPage) { items.size }
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    // Закрытие — обратно в миниатюру текущего медиа, если она на экране; иначе затухание
+    val dismiss: () -> Unit = {
+        if (!closing) {
+            closing = true
+            target = items.getOrNull(pager.currentPage)?.let { MediaTransitions.bounds[it.transitionKey] }
+            scope.launch {
+                progress.animateTo(0f, tween(CLOSE_MS, easing = FastOutSlowInEasing))
+                MediaTransitions.hidden = null
+                currentDismiss()
+            }
+        }
+    }
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        val pager = rememberPagerState(initialPage = initial.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
+        // Своё затемнение и свой полёт: системные затемнение и анимация окна не нужны
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.setDimAmount(0f)
+            window?.setWindowAnimations(0)
+        }
         var chrome by remember { mutableStateOf(true) }
-        // Насколько фото утянуто к закрытию: 0 — на месте, 1 — пора закрывать
+        // Насколько медиа утянуто вниз жестом закрытия, px
         val drag = remember { mutableFloatStateOf(0f) }
         val toggleChrome = { chrome = !chrome }
-        val onDrag = { progress: Float -> drag.floatValue = progress }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .drawBehind { drawRect(VIEWER_BACKGROUND, alpha = 1f - drag.floatValue.coerceIn(0f, 1f) * DRAG_FADE) },
-        ) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page ->
-                when (val item = items[page]) {
-                    is ViewerItem.Photo -> ZoomableImage(item.photo, onDismiss, toggleChrome, onDrag)
-                    is ViewerItem.Video -> VideoPage(item.video, active = page == pager.settledPage, onDismiss, onDrag = onDrag)
-                    is ViewerItem.Animation -> VideoPage(item.animation, active = page == pager.settledPage, onDismiss, gif = true, onDrag = onDrag)
+        val onDrag = { dy: Float -> drag.floatValue = dy }
+        val dialogView = LocalView.current
+        LaunchedEffect(Unit) {
+            // Окно диалога появляется на экране заметно позже первой отрисовки: полёт начинаем, когда оно
+            // получило фокус (уже видно), иначе начало полёта пропадает и открытие выглядит рывком
+            withTimeoutOrNull(WINDOW_SHOW_TIMEOUT_MS) { dialogView.awaitWindowFocus() }
+            withFrameNanos { }
+            progress.animateTo(1f, tween(OPEN_MS, easing = FastOutSlowInEasing))
+        }
+        // Миниатюра открытого медиа скрыта, пока оно в просмотре; пролистали — показывается прежняя
+        LaunchedEffect(pager) {
+            snapshotFlow { pager.currentPage }.collect { if (!closing) MediaTransitions.hidden = items.getOrNull(it)?.transitionKey }
+        }
+        DisposableEffect(Unit) { onDispose { MediaTransitions.hidden = null } }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val width = constraints.maxWidth.toFloat()
+            val height = constraints.maxHeight.toFloat()
+            val dragFraction = { (abs(drag.floatValue) / (height * DISMISS_FRACTION * 2)).coerceIn(0f, 1f) }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind { drawRect(VIEWER_BACKGROUND, alpha = progress.value * (1f - dragFraction() * DRAG_FADE)) },
+            )
+            val bounds = if (closing) target else source
+            val item = items.getOrNull(pager.currentPage)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    // Окно, в котором видно медиа: от миниатюры (со скруглением) до всего экрана
+                    .drawWithContent {
+                        val p = progress.value
+                        if (bounds == null || p >= 1f) {
+                            drawContent()
+                        } else {
+                            val rect = lerp(bounds.rect, Rect(0f, 0f, width, height), p)
+                            val corner = bounds.corner * (1f - p)
+                            val path = Path().apply { addRoundRect(RoundRect(rect, CornerRadius(corner))) }
+                            clipPath(path) { this@drawWithContent.drawContent() }
+                        }
+                    }
+                    // Медиа вписано в экран; в начале полёта оно увеличено ровно так, чтобы закрыть миниатюру
+                    .graphicsLayer {
+                        val p = progress.value
+                        if (bounds == null) {
+                            alpha = p
+                        } else {
+                            val fit = fittedSize(item, bounds, width, height)
+                            val startScale = max(bounds.rect.width / fit.width, bounds.rect.height / fit.height)
+                            val scale = startScale + (1f - startScale) * p
+                            scaleX = scale
+                            scaleY = scale
+                            val k = 1f - p
+                            translationX = k * (bounds.rect.center.x - width / 2f)
+                            translationY = k * (bounds.rect.center.y - height / 2f - scale * drag.floatValue)
+                        }
+                    },
+            ) {
+                HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }, userScrollEnabled = !closing) { page ->
+                    when (val pageItem = items[page]) {
+                        is ViewerItem.Photo -> ZoomableImage(pageItem.photo, dismiss, toggleChrome, onDrag)
+                        is ViewerItem.Video -> VideoPage(pageItem.video, active = page == pager.settledPage, dismiss, onDrag = onDrag)
+                        is ViewerItem.Animation -> VideoPage(pageItem.animation, active = page == pager.settledPage, dismiss, gif = true, onDrag = onDrag)
+                    }
                 }
             }
             val chromeAlpha by animateFloatAsState(if (chrome) 1f else 0f, tween(CHROME_FADE_MS), label = "chrome")
             ViewerTopBar(
-                item = items.getOrNull(pager.currentPage),
+                item = item,
                 counter = if (items.size > 1) stringResource(R.string.viewer_counter, pager.currentPage + 1, items.size) else null,
-                onClose = onDismiss,
-                modifier = Modifier.graphicsLayer { alpha = chromeAlpha * (1f - drag.floatValue.coerceIn(0f, 1f)) },
-                enabled = chrome,
+                onClose = dismiss,
+                modifier = Modifier.graphicsLayer { alpha = chromeAlpha * progress.value * (1f - dragFraction()) },
+                enabled = chrome && !closing,
             )
         }
     }
+}
+
+/** Дождаться, пока окно этого View получит фокус — значит, оно уже на экране. */
+private suspend fun View.awaitWindowFocus() {
+    if (hasWindowFocus()) return
+    suspendCancellableCoroutine { continuation ->
+        val listener = object : ViewTreeObserver.OnWindowFocusChangeListener {
+            override fun onWindowFocusChanged(hasFocus: Boolean) {
+                if (hasFocus) {
+                    viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            }
+        }
+        viewTreeObserver.addOnWindowFocusChangeListener(listener)
+        continuation.invokeOnCancellation { viewTreeObserver.removeOnWindowFocusChangeListener(listener) }
+    }
+}
+
+/** Размер медиа, вписанного в экран; пропорции неизвестны — как у миниатюры. */
+private fun fittedSize(item: ViewerItem?, bounds: ThumbBounds, width: Float, height: Float): Size {
+    val (w, h) = when (item) {
+        is ViewerItem.Photo -> item.photo.width to item.photo.height
+        is ViewerItem.Video -> item.video.width to item.video.height
+        is ViewerItem.Animation -> item.animation.width to item.animation.height
+        null -> 0 to 0
+    }
+    val ratio = if (w > 0 && h > 0) w.toFloat() / h else bounds.rect.width / bounds.rect.height.coerceAtLeast(1f)
+    return if (ratio > width / height) Size(width, width / ratio) else Size(height * ratio, height)
 }
 
 /** Верх просмотра: закрыть, счётчик, поделиться и сохранить; под кнопками — короткое сообщение об итоге. */
@@ -266,7 +394,7 @@ private fun ViewerItem.exported(): ExportedMedia? = when (this) {
 /**
  * Картинка с зумом. Жесты отдаются листанию, пока фото не увеличено и палец идёт вбок;
  * вертикальный жест без зума тянет фото и закрывает просмотр. [onTap] — показать / спрятать кнопки,
- * [onDrag] — насколько фото утянуто к закрытию (0..1), для фона.
+ * [onDrag] — на сколько px фото утянуто к закрытию: для фона и полёта обратно в миниатюру.
  */
 @Composable
 private fun ZoomableImage(photo: PhotoInfo, onDismiss: () -> Unit, onTap: () -> Unit, onDrag: (Float) -> Unit) {
@@ -275,14 +403,12 @@ private fun ZoomableImage(photo: PhotoInfo, onDismiss: () -> Unit, onTap: () -> 
     val dismissY = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val slop = LocalViewConfiguration.current.touchSlop
-    var height by remember { mutableIntStateOf(1) }
     LaunchedEffect(dismissY) {
-        snapshotFlow { abs(dismissY.value) / (height * DISMISS_FRACTION * 2) }.collect { onDrag(it.coerceIn(0f, 1f)) }
+        snapshotFlow { dismissY.value }.collect { onDrag(it) }
     }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onSizeChanged { height = it.height.coerceAtLeast(1) }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onTap() },
@@ -346,6 +472,10 @@ internal val VIEWER_CONTENT = Color.White
 private val VIEWER_PILL = Color.White.copy(alpha = 0.16f)
 private const val DRAG_FADE = 0.85f
 private const val CHROME_FADE_MS = 180
+/** Полёт из миниатюры и обратно — по записи Telegram iOS. */
+private const val OPEN_MS = 280
+private const val CLOSE_MS = 240
+private const val WINDOW_SHOW_TIMEOUT_MS = 500L
 private const val NOTICE_MS = 2_000L
 
 internal const val MIN_RATIO = 0.6f
