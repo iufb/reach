@@ -10,6 +10,7 @@
 ## Решение
 
 - **Распространение:** подписанный APK в GitHub Release по тегу `v*`. Google Play вне рамок.
+- **APK по архитектурам (#440):** `splits.abi` собирает отдельные APK под arm64-v8a и x86_64. Общий APK вёз нативные библиотеки звонков и TDLib для обеих архитектур, около 21 МБ лишних на каждую (ADR-0015). В релизе `reach-X.apk` — arm64-v8a (телефоны), `reach-X-x86_64.apk` — эмуляторы. versionCode у вариантов общий: на устройство ставится только один. Артефакты CI для устройства — только arm64-v8a, x86_64 — отдельным `reach-testdc-x86_64`.
 - **applicationId:**
   - `release` — `io.github.iufb.reach`, «Reach»;
   - `debug` — `io.github.iufb.reach.debug`, «Reach Dev», с графитовой подложкой иконки;

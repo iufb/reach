@@ -80,7 +80,10 @@ if ! parallel_download; then
   gh run download "$run_id" --name "$artifact" --dir "$tmp"
 fi
 
-apk=$(find "$tmp" -name '*.apk' | head -1)
+# APK собираются по архитектурам (#440): берём тот, что под процессор устройства
+abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+apk=$(find "$tmp" -name "*$abi*.apk" | head -1)
+[ -n "$apk" ] || apk=$(find "$tmp" -name '*.apk' | head -1)
 [ -n "$apk" ] || { echo "Ошибка: в артефакте нет APK" >&2; exit 1; }
 
 adb install -r "$apk"

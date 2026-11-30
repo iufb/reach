@@ -4,10 +4,12 @@
 set -euo pipefail
 
 pkg=io.github.iufb.reach.testdc
-apk=$(ls app/build/outputs/apk/dctest/*.apk | head -n 1)
 mkdir -p smoke
 
 adb wait-for-device
+# APK собираются по архитектурам (#440): эмулятору — его ABI
+abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+apk=$(ls app/build/outputs/apk/dctest/*"$abi"*.apk | head -n 1)
 adb shell getprop ro.build.version.sdk | tee smoke/sdk.txt
 adb install -r "$apk"
 adb logcat -c
