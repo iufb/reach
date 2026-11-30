@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +27,12 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.iufb.reach.files.TdFile
 import io.github.iufb.reach.ui.theme.ReachMotion
+import androidx.compose.foundation.Canvas
+import androidx.graphics.shapes.Morph
+import io.github.iufb.reach.ui.shapes.ReachShapes
+import io.github.iufb.reach.ui.shapes.ShapePath
+import io.github.iufb.reach.ui.shapes.drawShapePath
+import kotlin.math.abs
 
 /**
  * Круглая аватарка. Пока фото нет или оно грузится — инициалы на встроенном цвете Telegram.
@@ -93,7 +98,11 @@ private fun AvatarPreview() {
 
 /**
  * Аватар [content] размера [size] с зелёной точкой «в сети» внизу справа, как в Telegram iOS: точка
- * лежит на краю круга, обведена цветом фона [ring]. Появляется и гаснет масштабом с прозрачностью.
+ * лежит на краю круга, обведена цветом фона [ring].
+ *
+ * Появляется и гаснет морфингом Expressive (ADR-0016): вырастает из soft burst с поворотом и пружиной
+ * перетекает в круг, гаснет обратно с уменьшением и прозрачностью. Обводка морфится той же фигурой.
+ * В покое — ровные круги, как раньше. Уже «в сети» при первом показе (прокрутка списка) — без анимации.
  */
 @Composable
 fun OnlineAvatar(online: Boolean, size: Dp, ring: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -101,24 +110,37 @@ fun OnlineAvatar(online: Boolean, size: Dp, ring: Color, modifier: Modifier = Mo
     Box(modifier.size(size)) {
         content()
         if (shown > 0f) {
-            val dot = size * ONLINE_DOT_FRACTION
-            Box(
+            val ringPath = remember { ShapePath() }
+            val dotPath = remember { ShapePath() }
+            Canvas(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = size * ONLINE_DOT_INSET, y = size * ONLINE_DOT_INSET)
-                    .size(dot)
-                    .graphicsLayer {
-                        scaleX = shown
-                        scaleY = shown
-                        alpha = shown.coerceIn(0f, 1f)
-                    }
-                    .background(ring, CircleShape)
-                    .padding(dot * ONLINE_RING_FRACTION)
-                    .background(OnlineGreen, CircleShape),
-            )
+                    .size(size * ONLINE_DOT_FRACTION)
+                    .graphicsLayer { alpha = shown.coerceIn(0f, 1f) },
+            ) {
+                val s = shown
+                val inner = 1f - 2 * ONLINE_RING_FRACTION
+                if (abs(s - 1f) < REST_EPSILON) {
+                    drawCircle(ring)
+                    drawCircle(OnlineGreen, radius = this.size.minDimension / 2f * inner)
+                    return@Canvas
+                }
+                val t = s.coerceIn(0f, 1f)
+                val rotation = (1f - s) * ONLINE_APPEAR_ROTATION
+                drawShapePath(ringPath.of(OnlineDotMorph, t), ring, s, rotation)
+                drawShapePath(dotPath.of(OnlineDotMorph, t), OnlineGreen, s * inner, rotation)
+            }
         }
     }
 }
+
+/** Soft burst → круг; один на всё приложение (построение Morph не бесплатное, а точек в списке много). */
+private val OnlineDotMorph by lazy { Morph(ReachShapes.softBurst, ReachShapes.circle) }
+/** Поворот точки в начале появления (и в конце исчезновения), градусы. */
+private const val ONLINE_APPEAR_ROTATION = 90f
+/** Ближе к 1 — точка в покое, рисуется ровными кругами. */
+private const val REST_EPSILON = 0.001f
 
 /** Зелёный «в сети» — системный зелёный iOS, одинаковый в светлой и тёмной теме. */
 val OnlineGreen = Color(0xFF34C759)
