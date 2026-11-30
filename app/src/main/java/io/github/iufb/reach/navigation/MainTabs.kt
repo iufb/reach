@@ -52,7 +52,7 @@ import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 /** Вкладки главного экрана, слева направо. */
-enum class MainTab { Contacts, Chats, Settings }
+enum class MainTab { Contacts, Calls, Chats, Settings }
 
 /** Бейдж вкладки «Чаты»: сколько чатов основного списка с непрочитанным и со звуком. */
 @HiltViewModel
@@ -89,7 +89,7 @@ class MainTabsViewModel @Inject constructor(chats: ChatsRepository, users: Users
 val LocalInTabsHost = staticCompositionLocalOf { false }
 
 /**
- * Главные вкладки «Контакты / Чаты / Настройки» в одном месте навигации (#395). Экраны вкладок
+ * Главные вкладки «Контакты / Звонки / Чаты / Настройки» в одном месте навигации (#395). Экраны вкладок
  * собираются один раз и живут дальше: «Чаты» — сразу, остальные — в фоне через [PREWARM_DELAY_MS]
  * или при первом выборе. Скрытые вкладки размещены за правым краем экрана: они уже нарисованы, и
  * при переключении их не надо ни собирать, ни рисовать с нуля — первый кадр новой вкладки дешёвый,
@@ -97,12 +97,13 @@ val LocalInTabsHost = staticCompositionLocalOf { false }
  * вкладки останавливала анимацию на 150–200 мс). Содержимое меняется быстрым кроссфейдом, как в
  * Telegram iOS 26: новая вкладка проявляется поверх старой за [CONTENT_FADE_MS]. Таббар один, поверх вкладок, в общем [GlassScope]:
  * экраны вкладок делят его (`shareParent`), и стекло размывает видимую вкладку.
- * «Назад» с «Контактов» и «Настроек» — в «Чаты».
+ * «Назад» с остальных вкладок — в «Чаты».
  */
 @Composable
 fun MainTabsHost(
     chats: @Composable (onSelectTab: (MainTab) -> Unit) -> Unit,
     contacts: @Composable (onSelectTab: (MainTab) -> Unit) -> Unit,
+    calls: @Composable (onSelectTab: (MainTab) -> Unit) -> Unit,
     settings: @Composable (onSelectTab: (MainTab) -> Unit) -> Unit,
 ) {
     var selectedName by rememberSaveable { mutableStateOf(MainTab.Chats.name) }
@@ -154,6 +155,7 @@ fun MainTabsHost(
                                     when (tab) {
                                         MainTab.Chats -> chats(select)
                                         MainTab.Contacts -> contacts(select)
+                                        MainTab.Calls -> calls(select)
                                         MainTab.Settings -> settings(select)
                                     }
                                 }
@@ -189,7 +191,7 @@ fun MainTabBar(selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifie
     HostTabBar(selected, onSelect, modifier)
 }
 
-/** Tab bar «Контакты / Чаты / Настройки» как в Telegram iOS 26: на «Настройках» — свой аватар. */
+/** Tab bar «Контакты / Звонки / Чаты / Настройки» как в Telegram iOS 26: на «Настройках» — свой аватар. */
 @Composable
 private fun HostTabBar(selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier = Modifier) {
     val viewModel: MainTabsViewModel = hiltViewModel()
@@ -198,6 +200,7 @@ private fun HostTabBar(selected: MainTab, onSelect: (MainTab) -> Unit, modifier:
     ReachTabBar(
         items = listOf(
             TabItem(painterResource(R.drawable.ic_tab_contacts), stringResource(R.string.contacts_title)),
+            TabItem(painterResource(R.drawable.ic_tab_calls), stringResource(R.string.calls_tab_title)),
             TabItem(painterResource(R.drawable.ic_tab_chats), stringResource(R.string.chats_title), badge = unread),
             TabItem(
                 painterResource(R.drawable.ic_tab_settings),

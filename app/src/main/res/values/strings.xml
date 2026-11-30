@@ -850,4 +850,22 @@
     <string name="call_back_action">Call back</string>
     <string name="call_duration_min">%1$d min</string>
     <string name="call_duration_sec">%1$d sec</string>
+    <!-- Вкладка «Звонки» (#408) -->
+    <string name="calls_tab_title">Calls</string>
+    <string name="calls_all">All</string>
+    <string name="calls_missed">Missed</string>
+    <string name="calls_edit">Edit</string>
+    <string name="calls_done">Done</string>
+    <string name="calls_delete">Delete</string>
+    <string name="calls_empty_title">No recent calls</string>
+    <string name="calls_empty_text">Your recent voice and video calls will appear here.</string>
+    <string name="calls_empty_missed">No missed calls</string>
+    <string name="calls_kind_outgoing">outgoing</string>
+    <string name="calls_kind_incoming">incoming</string>
+    <string name="calls_kind_missed">missed</string>
+    <string name="calls_kind_cancelled">cancelled</string>
+    <string name="calls_kind_declined">declined</string>
+    <string name="calls_kind_video">%1$s video</string>
+    <string name="calls_info">Info</string>
+    <string name="calls_delete_entry">Delete from call history</string>
 </resources>

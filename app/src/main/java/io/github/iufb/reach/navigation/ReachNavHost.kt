@@ -51,6 +51,7 @@ import io.github.iufb.reach.chat.ChatScreen
 import io.github.iufb.reach.chat.ScheduledScreen
 import io.github.iufb.reach.topics.TopicsScreen
 import io.github.iufb.reach.contacts.ContactsScreen
+import io.github.iufb.reach.calls.CallHistoryScreen
 import io.github.iufb.reach.editchat.EditChatScreen
 import io.github.iufb.reach.contacts.NewMessageScreen
 import io.github.iufb.reach.newchat.NewChatScreen
@@ -201,13 +202,20 @@ fun ReachNavHost(
                         if (entry.toRoute<ChatsRoute>().archive) {
                             chats {}
                         } else {
-                            // Корень: все три вкладки в одном хосте, переключение без навигации (#395)
+                            // Корень: все вкладки в одном хосте, переключение без навигации (#395)
                             MainTabsHost(
                                 chats = chats,
                                 contacts = { onSelectTab ->
                                     ContactsScreen(
                                         onSelectTab = onSelectTab,
                                         onOpenChat = { navController.navigate(ChatRoute(it)) },
+                                    )
+                                },
+                                calls = { onSelectTab ->
+                                    CallHistoryScreen(
+                                        onSelectTab = onSelectTab,
+                                        onOpenProfile = { navController.navigate(ProfileRoute(userId = it)) },
+                                        onOpenCall = { navController.navigate(CallRoute) { launchSingleTop = true } },
                                     )
                                 },
                                 settings = { onSelectTab ->

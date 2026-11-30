@@ -895,4 +895,22 @@
     <string name="call_back_action">Перезвонить</string>
     <string name="call_duration_min">%1$d мин</string>
     <string name="call_duration_sec">%1$d с</string>
+    <!-- Вкладка «Звонки» (#408) -->
+    <string name="calls_tab_title">Звонки</string>
+    <string name="calls_all">Все</string>
+    <string name="calls_missed">Пропущенные</string>
+    <string name="calls_edit">Изменить</string>
+    <string name="calls_done">Готово</string>
+    <string name="calls_delete">Удалить</string>
+    <string name="calls_empty_title">Нет недавних звонков</string>
+    <string name="calls_empty_text">Здесь появятся ваши недавние звонки и видеозвонки.</string>
+    <string name="calls_empty_missed">Пропущенных звонков нет</string>
+    <string name="calls_kind_outgoing">исходящий</string>
+    <string name="calls_kind_incoming">входящий</string>
+    <string name="calls_kind_missed">пропущенный</string>
+    <string name="calls_kind_cancelled">отменённый</string>
+    <string name="calls_kind_declined">отклонённый</string>
+    <string name="calls_kind_video">%1$s, видео</string>
+    <string name="calls_info">Информация</string>
+    <string name="calls_delete_entry">Удалить из истории звонков</string>
 </resources>
