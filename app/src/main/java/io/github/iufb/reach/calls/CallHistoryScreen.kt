@@ -175,14 +175,15 @@ fun CallHistoryScreen(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!groups.isNullOrEmpty() || editing) {
-                    PillTextButton(
-                        stringResource(if (editing) R.string.calls_done else R.string.calls_edit),
-                        onClick = { editing = !editing },
-                        bold = editing,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
+                // «Изменить» всегда на месте — пустой список её только выключает: иначе пилюля сегментов
+                // сдвигается при переключении «Все / Пропущенные»
+                PillTextButton(
+                    stringResource(if (editing) R.string.calls_done else R.string.calls_edit),
+                    onClick = { editing = !editing },
+                    bold = editing,
+                    enabled = editing || !groups.isNullOrEmpty(),
+                )
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     PillTabs(
                         items = listOf(stringResource(R.string.calls_all), stringResource(R.string.calls_missed)),
