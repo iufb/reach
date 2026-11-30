@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -93,7 +96,7 @@ fun SegmentedControl(
 }
 
 /**
- * Вкладки-пилюли с прокруткой (медиа в профиле): стеклянная дорожка по размеру содержимого,
+ * Вкладки-пилюли с прокруткой (медиа в профиле, «Все / Пропущенные» в звонках): стеклянная дорожка по размеру содержимого,
  * выбранная вкладка — плашка `fill` / `cell`. Подходит, когда вкладок много и они разной ширины.
  */
 @Composable
@@ -102,6 +105,7 @@ fun PillTabs(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
 ) {
     val colors = ReachTheme.colors
     val pill = RoundedCornerShape(percent = 50)
@@ -109,7 +113,7 @@ fun PillTabs(
     Row(
         modifier
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(contentPadding)
             .glass(pill)
             .padding(SEGMENT_INSET),
     ) {
@@ -125,6 +129,14 @@ fun PillTabs(
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                // Ширина — по жирному начертанию: при переключении сегмент не меняет размер, пилюля не прыгает
+                Text(
+                    label,
+                    modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
                 Text(
                     label,
                     style = MaterialTheme.typography.bodyMedium,

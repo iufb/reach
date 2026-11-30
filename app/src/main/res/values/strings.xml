@@ -860,12 +860,13 @@
     <string name="calls_empty_title">No recent calls</string>
     <string name="calls_empty_text">Your recent voice and video calls will appear here.</string>
     <string name="calls_empty_missed">No missed calls</string>
-    <string name="calls_kind_outgoing">outgoing</string>
-    <string name="calls_kind_incoming">incoming</string>
-    <string name="calls_kind_missed">missed</string>
-    <string name="calls_kind_cancelled">cancelled</string>
-    <string name="calls_kind_declined">declined</string>
-    <string name="calls_kind_video">%1$s video</string>
+    <string name="calls_kind_outgoing">Outgoing</string>
+    <string name="calls_kind_incoming">Incoming</string>
+    <string name="calls_kind_missed">Missed</string>
+    <string name="calls_kind_declined">Declined</string>
+    <string name="calls_new">Start New Call</string>
+    <string name="calls_recent">Recent Calls</string>
+    <string name="calls_with_duration">%1$s (%2$s)</string>
     <string name="calls_info">Info</string>
     <string name="calls_delete_entry">Delete from call history</string>
 </resources>

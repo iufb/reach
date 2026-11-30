@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.iufb.reach.contacts.ContactsRepository
 import io.github.iufb.reach.core.td.TdClient
 import io.github.iufb.reach.errors.UserErrors
 import io.github.iufb.reach.ui.format.Dates
@@ -38,8 +39,8 @@ data class CallRecord(
 }
 
 /**
- * Строка истории: подряд идущие звонки с одним человеком одного вида (исходящий / входящий / пропущенный,
- * аудио / видео) за один день — одной строкой с числом «(3)», как в Telegram iOS. [calls] — от нового к старому.
+ * Строка истории: подряд идущие звонки с одним человеком за один день — одной строкой, как в Telegram iOS
+ * («Исходящий, Входящий»). Пропущенные не смешиваются с остальными. [calls] — от нового к старому.
  */
 data class CallGroup(val calls: List<CallRecord>) {
     val latest: CallRecord get() = calls.first()
@@ -52,7 +53,17 @@ class CallHistoryViewModel @Inject constructor(
     private val td: TdClient,
     private val userErrors: UserErrors,
     users: UsersRepository,
+    private val contactsRepository: ContactsRepository,
 ) : ViewModel() {
+
+    /** Контакты для «Начать новый звонок»; `null` — ещё грузятся. */
+    val contacts: StateFlow<List<User>?> = contactsRepository.contacts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Подгрузить контакты, когда открыли выбор собеседника. */
+    fun loadContacts() {
+        viewModelScope.launch { runCatching { contactsRepository.load() }.onFailure { Log.w(TAG, "getContacts failed", it) } }
+    }
 
     /** Собеседники строк: имя и аватар. */
     val users: StateFlow<Map<Long, User>> = users.users
@@ -171,13 +182,13 @@ private fun TdApi.Message.toRecord(): CallRecord? {
     return CallRecord(chatId, id, chatId, date, isOutgoing, call.isVideo, call.duration, call.discardReason is TdApi.CallDiscardReasonDeclined)
 }
 
-/** Подряд идущие звонки с одним человеком одного вида за один день — в одну строку. */
+/** Подряд идущие звонки с одним человеком за один день — в одну строку; пропущенные — отдельно. */
 internal fun group(records: List<CallRecord>): List<CallGroup> {
     val result = ArrayList<CallGroup>()
     var current = ArrayList<CallRecord>()
     for (record in records.sortedByDescending { it.date }) {
         val head = current.firstOrNull()
-        if (head != null && !(head.userId == record.userId && head.kind == record.kind && head.isVideo == record.isVideo && sameDay(head, record))) {
+        if (head != null && !(head.userId == record.userId && head.missed == record.missed && sameDay(head, record))) {
             result += CallGroup(current)
             current = ArrayList()
         }
@@ -185,12 +196,6 @@ internal fun group(records: List<CallRecord>): List<CallGroup> {
     }
     if (current.isNotEmpty()) result += CallGroup(current)
     return result
-}
-
-private val CallRecord.kind: Int get() = when {
-    isOutgoing -> 0
-    missed -> 1
-    else -> 2
 }
 
 private fun sameDay(a: CallRecord, b: CallRecord): Boolean =

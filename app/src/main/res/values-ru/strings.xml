@@ -905,12 +905,13 @@
     <string name="calls_empty_title">Нет недавних звонков</string>
     <string name="calls_empty_text">Здесь появятся ваши недавние звонки и видеозвонки.</string>
     <string name="calls_empty_missed">Пропущенных звонков нет</string>
-    <string name="calls_kind_outgoing">исходящий</string>
-    <string name="calls_kind_incoming">входящий</string>
-    <string name="calls_kind_missed">пропущенный</string>
-    <string name="calls_kind_cancelled">отменённый</string>
-    <string name="calls_kind_declined">отклонённый</string>
-    <string name="calls_kind_video">%1$s, видео</string>
+    <string name="calls_kind_outgoing">Исходящий</string>
+    <string name="calls_kind_incoming">Входящий</string>
+    <string name="calls_kind_missed">Пропущенный</string>
+    <string name="calls_kind_declined">Отклонённый</string>
+    <string name="calls_new">Начать новый звонок</string>
+    <string name="calls_recent">Недавние звонки</string>
+    <string name="calls_with_duration">%1$s (%2$s)</string>
     <string name="calls_info">Информация</string>
     <string name="calls_delete_entry">Удалить из истории звонков</string>
 </resources>

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iufb.reach.R
+import io.github.iufb.reach.contacts.ContactPickerSheet
 import io.github.iufb.reach.contacts.SkeletonUserRow
 import io.github.iufb.reach.contacts.SkeletonUserRows
 import io.github.iufb.reach.contacts.UserRowAvatar
@@ -64,7 +65,8 @@ import io.github.iufb.reach.ui.components.Avatar
 import io.github.iufb.reach.ui.components.GlassScope
 import io.github.iufb.reach.ui.components.PillTextButton
 import io.github.iufb.reach.ui.components.ReachTopBar
-import io.github.iufb.reach.ui.components.SegmentedControl
+import io.github.iufb.reach.ui.components.PillIconButton
+import io.github.iufb.reach.ui.components.PillTabs
 import io.github.iufb.reach.ui.components.SkeletonFadeMs
 import io.github.iufb.reach.ui.components.TabBarHeight
 import io.github.iufb.reach.ui.components.TopBarHeight
@@ -77,7 +79,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
 /**
- * Вкладка «Звонки» как в Telegram iOS 26 (#408): в шапке «Изменить» и «Все / Пропущенные», ниже история.
+ * Вкладка «Звонки» как в Telegram iOS 26 (#408): в шапке «Изменить» и «Все / Пропущенные», ниже
+ * «Начать новый звонок» (выбор контакта) и «Недавние звонки».
  * Тап по строке — перезвонить, «i» — профиль. В режиме «Изменить» у строк красный минус, по нему — «Удалить».
  */
 @Composable
@@ -93,6 +96,7 @@ fun CallHistoryScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     // Строка, у которой открыта кнопка «Удалить»
     var armed by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     val startCall = rememberStartCall(onStarted = onOpenCall)
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
@@ -121,6 +125,8 @@ fun CallHistoryScreen(
                 ),
             ) {
                 val current = groups
+                if (!editing) item(key = "new-call") { NewCallRow { picking = true; viewModel.loadContacts() } }
+                if (!current.isNullOrEmpty()) item(key = "recent-header") { RecentHeader() }
                 when {
                     current == null -> if (skeleton) {
                         items(SkeletonUserRows, key = { "skeleton:$it" }, contentType = { "skeleton" }) { index ->
@@ -157,7 +163,8 @@ fun CallHistoryScreen(
                     }
                 }
             }
-            // Градиент под шапкой — от общей шапки; сами «Изменить» и сегменты — строкой поверх
+            // Градиент под шапкой — от общей шапки; «Изменить» и сегменты — строкой поверх.
+            // Сегменты — компактная пилюля по центру оставшегося места, как в Telegram iOS 26
             ReachTopBar(title = null)
             Row(
                 Modifier
@@ -168,24 +175,75 @@ fun CallHistoryScreen(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!groups.isNullOrEmpty() || editing) {
-                    PillTextButton(
-                        stringResource(if (editing) R.string.calls_done else R.string.calls_edit),
-                        onClick = { editing = !editing },
-                        bold = editing,
+                // «Изменить» всегда на месте — пустой список её только выключает: иначе пилюля сегментов
+                // сдвигается при переключении «Все / Пропущенные»
+                PillTextButton(
+                    stringResource(if (editing) R.string.calls_done else R.string.calls_edit),
+                    onClick = { editing = !editing },
+                    bold = editing,
+                    enabled = editing || !groups.isNullOrEmpty(),
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    PillTabs(
+                        items = listOf(stringResource(R.string.calls_all), stringResource(R.string.calls_missed)),
+                        selected = if (onlyMissed) 1 else 0,
+                        onSelect = { viewModel.onlyMissed.value = it == 1 },
+                        contentPadding = PaddingValues(0.dp),
                     )
-                    Spacer(Modifier.width(12.dp))
                 }
-                SegmentedControl(
-                    items = listOf(stringResource(R.string.calls_all), stringResource(R.string.calls_missed)),
-                    selected = if (onlyMissed) 1 else 0,
-                    onSelect = { viewModel.onlyMissed.value = it == 1 },
-                    modifier = Modifier.weight(1f),
+                Spacer(Modifier.width(8.dp))
+                PillIconButton(
+                    painterResource(R.drawable.ic_call_add),
+                    stringResource(R.string.calls_new),
+                    onClick = { picking = true; viewModel.loadContacts() },
                 )
             }
             MainTabBar(MainTab.Calls, onSelectTab, Modifier.align(Alignment.BottomCenter))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
         }
+    }
+    if (picking) {
+        val contacts by viewModel.contacts.collectAsStateWithLifecycle()
+        ContactPickerSheet(
+            title = stringResource(R.string.calls_new),
+            contacts = contacts.orEmpty(),
+            selected = emptySet(),
+            onToggle = { user ->
+                picking = false
+                startCall(user.id)
+            },
+            onDismiss = { picking = false },
+        )
+    }
+}
+
+/** «НЕДАВНИЕ ЗВОНКИ»: мелкий серый текст на фоне списка, без полосы — как в Telegram iOS. */
+@Composable
+private fun RecentHeader() {
+    val colors = ReachTheme.colors
+    Column {
+        Text(
+            stringResource(R.string.calls_recent).uppercase(),
+            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.secondaryLabel,
+        )
+    }
+}
+
+/** «Начать новый звонок»: синяя трубка с плюсом и синий текст, как в Telegram iOS. */
+@Composable
+private fun NewCallRow(onClick: () -> Unit) {
+    val colors = ReachTheme.colors
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_call_add), contentDescription = null, tint = colors.accent, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(stringResource(R.string.calls_new), style = MaterialTheme.typography.bodyLarge, color = colors.accent)
+        }
+        // Разделитель от текста, как в iOS
+        HorizontalDivider(Modifier.padding(start = 16.dp + 26.dp + 14.dp), thickness = 0.5.dp, color = colors.separator)
     }
 }
 
@@ -210,7 +268,7 @@ private fun CallRow(
     val call = group.latest
     val name = user?.fullName?.ifBlank { null } ?: stringResource(R.string.chat_deleted_account)
     Column(modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().height(ROW_HEIGHT).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(editing, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                 Icon(
                     painterResource(R.drawable.ic_remove_circle),
@@ -224,10 +282,15 @@ private fun CallRow(
                         .size(22.dp),
                 )
             }
-            // Исходящий — маленькая трубка со стрелкой перед аватаром, как в iOS
+            // Перед аватаром, как в iOS: видео — камера, исходящий — трубка со стрелкой
             Box(Modifier.width(OUTGOING_SLOT), contentAlignment = Alignment.Center) {
-                if (call.isOutgoing) {
-                    Icon(painterResource(R.drawable.ic_call_outbound), contentDescription = null, tint = colors.secondaryLabel, modifier = Modifier.size(14.dp))
+                val icon = when {
+                    call.isVideo -> R.drawable.ic_videocam
+                    call.isOutgoing -> R.drawable.ic_call_outbound
+                    else -> null
+                }
+                if (icon != null) {
+                    Icon(painterResource(icon), contentDescription = null, tint = colors.tertiaryLabel, modifier = Modifier.size(16.dp))
                 }
             }
             if (user != null) {
@@ -242,7 +305,6 @@ private fun CallRow(
                         name,
                         modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
                         color = if (call.missed) colors.destructive else colors.label,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -251,13 +313,12 @@ private fun CallRow(
                         Text(
                             " (${group.calls.size})",
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
                             color = if (call.missed) colors.destructive else colors.label,
                         )
                     }
                 }
                 Text(
-                    callKindText(call),
+                    callSubtitle(group),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.secondaryLabel,
                     maxLines = 1,
@@ -296,18 +357,29 @@ private fun CallRow(
     }
 }
 
+/** Виды звонков строки по порядку, без повторов. */
+private fun CallGroup.kinds(): List<Int> = calls.map { it.kindRes() }.distinct()
+
+private fun CallRecord.kindRes(): Int = when {
+    // В списке iOS исходящий — «Исходящий», даже без ответа
+    isOutgoing -> R.string.calls_kind_outgoing
+    duration > 0 -> R.string.calls_kind_incoming
+    declined -> R.string.calls_kind_declined
+    else -> R.string.calls_kind_missed
+}
+
+/** «Исходящий (15 с)» у одного звонка с разговором, «Исходящий, Входящий» у нескольких. */
 @Composable
-private fun callKindText(call: CallRecord): String {
-    val kind = stringResource(
-        when {
-            call.isOutgoing && call.duration > 0 -> R.string.calls_kind_outgoing
-            call.isOutgoing -> R.string.calls_kind_cancelled
-            call.duration > 0 -> R.string.calls_kind_incoming
-            call.declined -> R.string.calls_kind_declined
-            else -> R.string.calls_kind_missed
-        },
-    )
-    return if (call.isVideo) stringResource(R.string.calls_kind_video, kind) else kind
+private fun callSubtitle(group: CallGroup): String {
+    val kinds = group.kinds().map { stringResource(it) }
+    val single = group.calls.singleOrNull()
+    return if (single != null && single.duration > 0) {
+        val duration = if (single.duration >= 60) stringResource(R.string.call_duration_min, single.duration / 60)
+        else stringResource(R.string.call_duration_sec, single.duration)
+        stringResource(R.string.calls_with_duration, kinds.first(), duration)
+    } else {
+        kinds.joinToString(", ")
+    }
 }
 
 @Composable
@@ -334,7 +406,6 @@ private fun EmptyCalls(onlyMissed: Boolean) {
     }
 }
 
-private val ROW_HEIGHT = 60.dp
 private val OUTGOING_SLOT = 28.dp
 
 /** За сколько строк до конца подгружать следующую страницу. */
