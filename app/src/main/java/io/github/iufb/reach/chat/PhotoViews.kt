@@ -142,15 +142,21 @@ internal fun PhotoThumbnail(photo: PhotoInfo, modifier: Modifier = Modifier, squ
 
 /** Что листается в полноэкранном просмотре: фото и видео (альбомы бывают смешанными). */
 sealed interface ViewerItem {
-    data class Photo(val photo: PhotoInfo) : ViewerItem
-    data class Video(val video: VideoInfo) : ViewerItem
-    data class Animation(val animation: VideoInfo) : ViewerItem
+    /**
+     * Откуда открыто — ключ миниатюры для перехода (#472): сообщение, а не файл, иначе одинаковые картинки
+     * делят один ключ и полёт идёт из чужой миниатюры. `null` — по файлу.
+     */
+    val source: String?
+
+    data class Photo(val photo: PhotoInfo, override val source: String? = null) : ViewerItem
+    data class Video(val video: VideoInfo, override val source: String? = null) : ViewerItem
+    data class Animation(val animation: VideoInfo, override val source: String? = null) : ViewerItem
 }
 
 /** Просмотр одних фото (аватарки в профиле). */
 @Composable
-internal fun PhotoViewer(photos: List<PhotoInfo>, initial: Int, onDismiss: () -> Unit) =
-    MediaViewer(photos.map(ViewerItem::Photo), initial, onDismiss)
+internal fun PhotoViewer(photos: List<PhotoInfo>, initial: Int, source: String? = null, onDismiss: () -> Unit) =
+    MediaViewer(photos.map { ViewerItem.Photo(it, source) }, initial, onDismiss)
 
 /**
  * Полноэкранный просмотр как в Telegram iOS: листание между [items], у фото — зум щипком и двойным тапом,

@@ -64,7 +64,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iufb.reach.R
 import io.github.iufb.reach.chat.MediaViewer
 import io.github.iufb.reach.chat.mediaThumb
-import io.github.iufb.reach.chat.photoTransitionKey
 import io.github.iufb.reach.chat.PhotoViewer
 import io.github.iufb.reach.chat.RichTextView
 import io.github.iufb.reach.chats.RichText
@@ -252,7 +251,7 @@ fun ProfileScreen(
                 }
                 if (moreSheet) ActionSheet(actions = more, onDismiss = { moreSheet = false })
                 confirm?.let { kind -> ConfirmSheet(kind, current, viewModel) { confirm = null } }
-                if (viewingPhoto) current.fullPhoto?.let { PhotoViewer(listOf(it), 0) { viewingPhoto = false } }
+                if (viewingPhoto) current.fullPhoto?.let { PhotoViewer(listOf(it), 0, source = AVATAR_MEDIA) { viewingPhoto = false } }
                 viewer?.let { (items, index) -> MediaViewer(items, index) { viewer = null } }
                 if (editingContact) {
                     ContactNameDialog(
@@ -307,7 +306,7 @@ private fun Header(profile: Profile, title: String, onPhoto: () -> Unit, modifie
                 profile.accentColorId,
                 modifier = Modifier
                     // Полный аватар вылетает из круга и возвращается в него (#445)
-                    .then(profile.fullPhoto?.let { Modifier.mediaThumb(photoTransitionKey(it), corner = AVATAR / 2) } ?: Modifier)
+                    .then(profile.fullPhoto?.let { Modifier.mediaThumb(AVATAR_MEDIA, corner = AVATAR / 2) } ?: Modifier)
                     .clip(CircleShape)
                     .clickable(enabled = profile.fullPhoto != null, onClick = onPhoto),
                 size = AVATAR,
@@ -554,6 +553,9 @@ private fun AutoDeleteSheet(current: Int, onPick: (Int) -> Unit, onDismiss: () -
 private val AUTO_DELETE_OPTIONS = listOf(0, 86_400, 7 * 86_400, 31 * 86_400)
 private val HEADER_TOP = 8.dp
 private val AVATAR = 100.dp
+
+/** Ключ перехода аватара в полноэкранный просмотр (#445, #472). */
+private const val AVATAR_MEDIA = "avatar"
 private val ACTION_HEIGHT = 58.dp
 private val ACTION_CORNER = 14.dp
 private val MEDIA_GAP = 1.dp
