@@ -3,8 +3,6 @@ package io.github.iufb.reach.chat
 import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,8 +50,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -75,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import io.github.iufb.reach.R
 import io.github.iufb.reach.chats.MessageBody
+import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.launch
 
@@ -127,7 +126,7 @@ internal fun MessageMenuOverlay(state: MessageMenuOverlayState, menu: MessageMen
         if (menu != null) {
             shown = menu
             state.messageId = menu.message.id
-            state.progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+            state.progress.animateTo(1f, ReachMotion.defaultSpatial())
         } else if (shown != null) {
             state.progress.animateTo(0f, tween(CLOSE_MS))
             shown = null

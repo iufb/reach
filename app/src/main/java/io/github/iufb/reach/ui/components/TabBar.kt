@@ -37,8 +37,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,11 +55,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,11 +78,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
+import kotlin.math.abs
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /**
  * Вкладка нижней панели; [badge] — счётчик в красном кружке (0 — нет). [image] рисуется вместо [icon]
@@ -191,7 +192,7 @@ fun ReachTabBar(
         settle(target, selected)
     }
     val anyPressed = pressed.map { it.collectIsPressedAsState().value }.any { it }
-    val held by animateFloatAsState(if (anyPressed) 1f else 0f, spring(dampingRatio = 0.7f), label = "lensHeld")
+    val held by animateFloatAsState(if (anyPressed) 1f else 0f, ReachMotion.fastSpatial(), label = "lensHeld")
     // Преломление линзы — RuntimeShader, он есть с Android 13; на Android 12 линза без искажения
     val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(LENS_SHADER) else null }
     val restFill = colors.fill
@@ -449,6 +450,7 @@ private val INNER_PAD = 4.dp
 // Пузырь заметно больше вкладки и выходит за капсулу сверху и снизу, как на записи iOS (#371)
 private val LENS_GROW_X = 14.dp
 private val LENS_GROW_Y = 9.dp
+// Пружины линзы и значка сняты с записи iOS 26 (#371, #404) и остаются своими: стекло таббара — вид iOS (ADR-0016)
 /** Мягче 0,9: на месте линза проскакивает и возвращается, как в iOS. */
 private const val LENS_DAMPING = 0.72f
 private const val LENS_STIFFNESS = 700f

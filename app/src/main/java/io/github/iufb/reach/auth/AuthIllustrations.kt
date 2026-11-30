@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.iufb.reach.SplashGate
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /** Иллюстрация шага входа (#375): синий круг знака Reach и белый символ по смыслу шага. */
 enum class AuthIllustration { Phone, Code, Password }
@@ -57,7 +57,7 @@ internal fun AuthBadge(kind: AuthIllustration, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         // На холодном старте шаг собирается под сплэшем: прыжок — когда тот уйдёт
         SplashGate.awaitDismissed()
-        pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 320f))
+        pop.animateTo(1f, ReachMotion.fastSpatial())
     }
     Box(
         modifier
