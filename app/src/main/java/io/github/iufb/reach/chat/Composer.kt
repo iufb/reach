@@ -96,6 +96,8 @@ import androidx.compose.foundation.layout.height
 import io.github.iufb.reach.ui.components.PillHeight
 import io.github.iufb.reach.ui.components.glass
 import io.github.iufb.reach.ui.theme.ReachTheme
+import androidx.compose.foundation.shape.CornerSize
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /** Поле ввода; `null` в [ChatContent] — писать нельзя, поле скрыто. */
 internal class ComposerState(
@@ -444,6 +446,10 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
     }
 }
 
+/** Нажатие «Отправить»: на сколько уменьшается кнопка и на сколько процентов спрямляются углы (50 % — круг). */
+private const val SEND_PRESS_SHRINK = 0.1f
+private const val SEND_PRESS_CORNER = 22f
+
 /** Отступ текста в поле: строка bodyLarge плюс два отступа — ровно [PillHeight]. */
 private val FIELD_TEXT_PADDING = 11.dp
 
@@ -456,13 +462,25 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit, menu: SendMenu?, k
     val description = stringResource(R.string.chat_send)
     val optionsLabel = stringResource(R.string.send_options)
     val colors = ReachTheme.colors
+    // Expressive (ADR-0016): под пальцем круг сжимается в скруглённый квадрат и пружинит обратно
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed && enabled) 1f else 0f, ReachMotion.fastSpatial(), label = "sendPress")
     Box {
         Box(
             modifier = Modifier
                 .size(PillHeight)
-                .clip(CircleShape)
+                .graphicsLayer {
+                    val k = 1f - SEND_PRESS_SHRINK * press
+                    scaleX = k
+                    scaleY = k
+                    shape = RoundedCornerShape(CornerSize((50f - SEND_PRESS_CORNER * press).coerceIn(0f, 50f)))
+                    clip = true
+                }
                 .background(if (enabled || keepAccent) colors.accent else colors.fill)
                 .combinedClickable(
+                    interactionSource = interaction,
+                    indication = null,
                     enabled = enabled,
                     role = Role.Button,
                     onLongClickLabel = if (menu != null) optionsLabel else null,
