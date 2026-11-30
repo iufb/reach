@@ -44,6 +44,7 @@ import io.github.iufb.reach.chat.PhotoThumbnail
 import io.github.iufb.reach.chat.VideoThumbnail
 import io.github.iufb.reach.chat.ViewerItem
 import io.github.iufb.reach.chat.mediaThumb
+import io.github.iufb.reach.chat.messageMediaKey
 import io.github.iufb.reach.chat.transitionKey
 import io.github.iufb.reach.chat.VoiceNoteView
 import io.github.iufb.reach.chats.DocumentInfo
@@ -246,10 +247,11 @@ fun GalleryLoadMoreEffect(state: LazyGridState, page: TabPage?, onLoadMore: () -
     }
 }
 
+// Ключ перехода — сообщение, а не файл: одинаковые картинки не путаются (#472)
 private fun Message.viewerItem(): ViewerItem? = when (val body = content) {
-    is MessageBody.Photo -> ViewerItem.Photo(body.photo)
-    is MessageBody.Video -> ViewerItem.Video(body.video)
-    is MessageBody.Animation -> ViewerItem.Animation(body.animation)
+    is MessageBody.Photo -> ViewerItem.Photo(body.photo, messageMediaKey("gallery", id))
+    is MessageBody.Video -> ViewerItem.Video(body.video, messageMediaKey("gallery", id))
+    is MessageBody.Animation -> ViewerItem.Animation(body.animation, messageMediaKey("gallery", id))
     else -> null
 }
 

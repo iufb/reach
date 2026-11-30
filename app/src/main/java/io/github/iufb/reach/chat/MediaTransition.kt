@@ -35,11 +35,17 @@ internal data class ThumbBounds(val rect: Rect, val corner: Float)
 
 /** Ключ медиа для перехода: файл не меняется, пока сообщение на экране. */
 internal val ViewerItem.transitionKey: String
-    get() = when (this) {
+    get() = source ?: when (this) {
         is ViewerItem.Photo -> photoTransitionKey(photo)
         is ViewerItem.Video -> "v:" + video.file.uniqueId
         is ViewerItem.Animation -> "v:" + animation.file.uniqueId
     }
+
+/**
+ * Ключ миниатюры медиа сообщения (#472): [place] — экран («chat», «gallery»), чтобы чат и медиа профиля
+ * не делили ключи, пока оба на экране во время перехода.
+ */
+internal fun messageMediaKey(place: String, messageId: Long): String = "$place:$messageId"
 
 internal fun photoTransitionKey(photo: io.github.iufb.reach.chats.PhotoInfo): String =
     "p:" + (photo.full?.uniqueId ?: photo.preview?.uniqueId ?: photo.hashCode().toString())

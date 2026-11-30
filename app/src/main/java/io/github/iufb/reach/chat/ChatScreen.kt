@@ -1581,11 +1581,11 @@ private fun MessageContent(
                     body.photo,
                     Modifier
                         .padding(vertical = 2.dp)
-                        .mediaThumb(photoTransitionKey(body.photo), corner = 8.dp)
+                        .mediaThumb(messageMediaKey(CHAT_MEDIA, message.id), corner = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .spoilerBlur(spoiler.hidden)
                         .messageLongPress(message, interactions) {
-                            spoiler.open { interactions.onOpenMedia(listOf(ViewerItem.Photo(body.photo)), 0) }
+                            spoiler.open { interactions.onOpenMedia(listOf(ViewerItem.Photo(body.photo, messageMediaKey(CHAT_MEDIA, message.id))), 0) }
                         },
                 )
                 MediaSpoilerCover(spoiler.hidden, Modifier.matchParentSize().padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp)))
@@ -1600,11 +1600,11 @@ private fun MessageContent(
                     body.video,
                     Modifier
                         .padding(vertical = 2.dp)
-                        .mediaThumb(ViewerItem.Video(body.video).transitionKey, corner = 8.dp)
+                        .mediaThumb(messageMediaKey(CHAT_MEDIA, message.id), corner = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .spoilerBlur(spoiler.hidden)
                         .messageLongPress(message, interactions) {
-                            spoiler.open { interactions.onOpenMedia(listOf(ViewerItem.Video(body.video)), 0) }
+                            spoiler.open { interactions.onOpenMedia(listOf(ViewerItem.Video(body.video, messageMediaKey(CHAT_MEDIA, message.id))), 0) }
                         },
                 )
                 MediaSpoilerCover(spoiler.hidden, Modifier.matchParentSize().padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp)))
@@ -1685,11 +1685,11 @@ private fun MessageContent(
                     body.animation,
                     Modifier
                         .padding(vertical = 2.dp)
-                        .mediaThumb(ViewerItem.Animation(body.animation).transitionKey, corner = 8.dp)
+                        .mediaThumb(messageMediaKey(CHAT_MEDIA, message.id), corner = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .spoilerBlur(spoiler.hidden)
                         .messageLongPress(message, interactions) {
-                            spoiler.open { interactions.onOpenMedia(listOf(ViewerItem.Animation(body.animation)), 0) }
+                            spoiler.open { interactions.onOpenMedia(listOf(ViewerItem.Animation(body.animation, messageMediaKey(CHAT_MEDIA, message.id))), 0) }
                         },
                 )
                 MediaSpoilerCover(spoiler.hidden, Modifier.matchParentSize().padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp)))
@@ -1734,7 +1734,7 @@ private fun MessageContent(
  */
 @Composable
 private fun AlbumContent(album: List<Message>, interactions: MessageInteractions) {
-    val media = album.mapNotNull { it.content.viewerItem() }
+    val media = album.mapNotNull { it.viewerItem() }
     // Альбом файлов (или музыки) — столбиком, как отдельные сообщения
     if (media.isEmpty()) {
         album.forEach { MessageContent(it, interactions) }
@@ -1758,9 +1758,9 @@ private fun AlbumContent(album: List<Message>, interactions: MessageInteractions
                             val spoiler = rememberMediaSpoiler(message.id, body.hasSpoiler)
                             PhotoThumbnail(
                                 body.photo,
-                                Modifier.mediaThumb(photoTransitionKey(body.photo), corner = 4.dp).spoilerBlur(spoiler.hidden).messageLongPress(message, interactions) {
+                                Modifier.mediaThumb(messageMediaKey(CHAT_MEDIA, message.id), corner = 4.dp).spoilerBlur(spoiler.hidden).messageLongPress(message, interactions) {
                                     spoiler.open {
-                                        interactions.onOpenMedia(media, media.indexOf(ViewerItem.Photo(body.photo)).coerceAtLeast(0))
+                                        interactions.onOpenMedia(media, media.indexOfFirst { it.source == messageMediaKey(CHAT_MEDIA, message.id) }.coerceAtLeast(0))
                                     }
                                 },
                                 square = row.size > 1,
@@ -1772,9 +1772,9 @@ private fun AlbumContent(album: List<Message>, interactions: MessageInteractions
                             val spoiler = rememberMediaSpoiler(message.id, body.hasSpoiler)
                             VideoThumbnail(
                                 body.video,
-                                Modifier.mediaThumb(ViewerItem.Video(body.video).transitionKey, corner = 4.dp).spoilerBlur(spoiler.hidden).messageLongPress(message, interactions) {
+                                Modifier.mediaThumb(messageMediaKey(CHAT_MEDIA, message.id), corner = 4.dp).spoilerBlur(spoiler.hidden).messageLongPress(message, interactions) {
                                     spoiler.open {
-                                        interactions.onOpenMedia(media, media.indexOf(ViewerItem.Video(body.video)).coerceAtLeast(0))
+                                        interactions.onOpenMedia(media, media.indexOfFirst { it.source == messageMediaKey(CHAT_MEDIA, message.id) }.coerceAtLeast(0))
                                     }
                                 },
                                 square = row.size > 1,
@@ -1935,12 +1935,15 @@ private fun ChatPreview() {
     }
 }
 
-/** Фото и видео альбома листаются в просмотре вместе. */
-private fun MessageBody.viewerItem(): ViewerItem? = when (this) {
-    is MessageBody.Photo -> ViewerItem.Photo(photo)
-    is MessageBody.Video -> ViewerItem.Video(video)
+/** Фото и видео альбома листаются в просмотре вместе; ключ перехода — сообщение (#472). */
+private fun Message.viewerItem(): ViewerItem? = when (val body = content) {
+    is MessageBody.Photo -> ViewerItem.Photo(body.photo, messageMediaKey(CHAT_MEDIA, id))
+    is MessageBody.Video -> ViewerItem.Video(body.video, messageMediaKey(CHAT_MEDIA, id))
     else -> null
 }
+
+/** Место для ключей миниатюр ленты чата (#472). */
+private const val CHAT_MEDIA = "chat"
 
 /** Содержимое без пузыря: стикеры и большие эмодзи. */
 private fun MessageBody.isBare(): Boolean =
