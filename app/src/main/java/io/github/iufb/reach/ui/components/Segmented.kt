@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -127,6 +129,14 @@ fun PillTabs(
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                // Ширина — по жирному начертанию: при переключении сегмент не меняет размер, пилюля не прыгает
+                Text(
+                    label,
+                    modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
                 Text(
                     label,
                     style = MaterialTheme.typography.bodyMedium,
