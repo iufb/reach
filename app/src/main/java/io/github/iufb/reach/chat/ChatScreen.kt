@@ -1217,10 +1217,12 @@ private fun MessageBubble(
                         },
                     )
                     .messageLongPress(message, interactions)
-                    // Со стороны хвостика тело пузыря отступает на TailWidth — там место под него
+                    // Со стороны хвостика тело пузыря отступает на TailWidth — там место под него.
+                    // Без пузыря (стикер, кружок, крупные эмодзи) — отступ, при котором время с галочками
+                    // встаёт на ту же вертикаль, что у пузырей: у пилюли времени свой отступ BARE_META_INSET (#446)
                     .padding(
-                        start = if (bare) 0.dp else if (outgoing) 10.dp else 10.dp + TailWidth,
-                        end = if (bare) 0.dp else if (outgoing) 10.dp + TailWidth else 10.dp,
+                        start = if (bare) (if (outgoing) 0.dp else TailWidth) else if (outgoing) 10.dp else 10.dp + TailWidth,
+                        end = if (bare) (if (outgoing) 10.dp + TailWidth - BARE_META_INSET else 0.dp) else if (outgoing) 10.dp + TailWidth else 10.dp,
                         top = if (bare) 2.dp else 6.dp,
                         bottom = if (bare) 2.dp else 5.dp,
                     ),
@@ -1262,7 +1264,7 @@ private fun MessageBubble(
                             if (bare) {
                                 Modifier
                                     .background(colors.serviceBubble, CircleShape)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .padding(horizontal = BARE_META_INSET, vertical = 2.dp)
                             } else {
                                 Modifier
                             },
@@ -1926,3 +1928,6 @@ private fun MessageBody.Text.bigEmojiCount(): Int =
 
 /** Размер крупных эмодзи по их числу: один, два, три. Общий для обычных и кастомных. */
 private val BIG_EMOJI_SP = listOf(80.sp, 64.sp, 52.sp)
+
+/** Отступ текста времени внутри пилюли под стикером. */
+private val BARE_META_INSET = 7.dp
