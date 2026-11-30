@@ -170,6 +170,8 @@ fun ChatScreen(
     onOpenFontSettings: (() -> Unit)? = null,
     /** Начат звонок (трубка в шапке, «перезвонить» в истории) — открыть его экран (#412). */
     onOpenCall: () -> Unit = {},
+    /** Открыть другой чат на сообщении (тап по плашке «сейчас играет», #487). */
+    onOpenMessage: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val canCall by viewModel.canCall.collectAsStateWithLifecycle()
@@ -354,6 +356,10 @@ fun ChatScreen(
             onVisibleMessagesChange = viewModel::onVisibleMessagesChange,
             pinned = pinned,
             onPinnedClick = viewModel::onPinnedClick,
+            // Играет сообщение этого чата — листаем к нему, иначе открываем его чат
+            onNowPlayingClick = { chatId, messageId ->
+                if (chatId == chat?.id && !scoped) viewModel.jumpTo(messageId) else onOpenMessage(chatId, messageId)
+            },
             unblock = if (chat?.isBlocked == true && chat?.userId != null) viewModel::unblock else null,
             composer = if (canWrite && chat?.isBlocked != true) {
                 ComposerState(
@@ -498,6 +504,7 @@ private fun ChatContent(
     interactions: MessageInteractions,
     pinned: PinnedBanner? = null,
     onPinnedClick: () -> Unit = {},
+    onNowPlayingClick: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
     /** Короткое уведомление под шапкой («Переслано в …»); `null` — нет. */
     toast: ChatToastData? = null,
     /** `false` — на вкладке «Стикеры» панели текст об ограничении. */
@@ -571,7 +578,7 @@ private fun ChatContent(
                     ChatTopBar(chat, header, senders, scopeTitle, onBack, onOpenProfile, onOpenScheduled, onCall)
                 }
                 if (pinned != null) PinnedBar(pinned, onPinnedClick)
-                NowPlayingBar()
+                NowPlayingBar(onNowPlayingClick)
                 ChatToast(toast)
             }
             recordingOverlay(bottomHeight)

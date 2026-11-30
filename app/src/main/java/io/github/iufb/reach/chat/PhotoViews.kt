@@ -500,7 +500,8 @@ private fun ZoomableImage(photo: PhotoInfo, onDismiss: () -> Unit, onTap: () -> 
 private val VIEWER_BACKGROUND = Color.Black
 internal val VIEWER_CONTENT = Color.White
 // Тёмная подложка пилюль: белые иконки читаются и на светлом, и на тёмном фото
-private val VIEWER_PILL = Color.Black.copy(alpha = 0.32f)
+/** Подложка кнопок просмотра поверх медиа (и плашки видео, #487). */
+internal val VIEWER_PILL = Color.Black.copy(alpha = 0.32f)
 private val VIEWER_SCRIM = Color.Black.copy(alpha = 0.42f)
 // Градиент уходит ниже панели — во столько раз от её высоты (со статус-баром)
 private const val SCRIM_EXTENT = 1.6f

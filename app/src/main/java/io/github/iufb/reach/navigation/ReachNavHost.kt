@@ -198,6 +198,7 @@ fun ReachNavHost(
                                 onOpenTopics = { navController.navigate(TopicsRoute(it)) },
                                 onSelectTab = onSelectTab,
                                 onNewMessage = { navController.navigate(NewMessageRoute) },
+                                onOpenMessage = { chatId, messageId -> navController.navigate(ChatRoute(chatId, messageId)) },
                             )
                         }
                         if (entry.toRoute<ChatsRoute>().archive) {
@@ -263,6 +264,7 @@ fun ReachNavHost(
                         ChatScreen(
                             forwardedTo = forwardedTo,
                             onOpenCall = { navController.navigate(CallRoute) { launchSingleTop = true } },
+                            onOpenMessage = { chatId, messageId -> navController.navigate(ChatRoute(chatId, messageId)) },
                             onForwardedShown = { entry.savedStateHandle[FORWARDED_TO_KEY] = null },
                             onBack = { navController.popBackStack() },
                             onForward = { from, ids -> navController.navigate(ForwardRoute(from, ids)) },

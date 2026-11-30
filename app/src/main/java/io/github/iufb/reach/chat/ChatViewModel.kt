@@ -627,7 +627,9 @@ class ChatViewModel @Inject constructor(
     private fun Message.voiceTrack(): AudioTrack? {
         val body = content as? MessageBody.Voice ?: return null
         if (sendingState != null) return null
-        return AudioTrack(chatId, id, body.voice.file, isVoice = true, duration = body.voice.duration)
+        // Имя отправителя — для плашки «сейчас играет» (#487)
+        val from = senders.value[sender]?.name.orEmpty()
+        return AudioTrack(chatId, id, body.voice.file, isVoice = true, performer = from, duration = body.voice.duration)
     }
 
     /**

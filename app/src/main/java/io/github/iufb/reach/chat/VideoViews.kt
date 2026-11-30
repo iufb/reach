@@ -16,10 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,6 +58,17 @@ import io.github.iufb.reach.media.rememberVideoPlayers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import io.github.iufb.reach.ui.components.ContainedLoadingIndicator
+import io.github.iufb.reach.ui.components.PlayPauseButton
+import io.github.iufb.reach.ui.components.WavySeekBar
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /** Видео в пузыре: постер с пропорциями ролика, кнопка ▶ и длительность. */
 @Composable
@@ -239,63 +247,92 @@ private fun VideoPlayback(video: VideoInfo, gif: Boolean) {
             // До первого кадра — постер, чтобы не мигал чёрный экран
             if (!firstFrame) Poster(video, Modifier.fillMaxSize())
         }
+        val toggle = {
+            when {
+                ended -> {
+                    player.seekTo(0)
+                    player.play()
+                }
+                playing -> player.pause()
+                else -> {
+                    if (failed) player.prepare()
+                    player.play()
+                }
+            }
+        }
         when {
             failed -> Text(stringResource(R.string.video_play_error), color = Color.White)
-            buffering -> MediaProgress(progress = null)
-        }
-        if (controls && !gif) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.4f))
-                    .navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Буферизация — индикатор Expressive из фигур (#464) в тёмном круге
+            buffering -> ContainedLoadingIndicator(color = Color.White, containerColor = VIEWER_PILL)
+            // На паузе — крупный play по центру, как в Telegram iOS
+            !gif && !playing -> AnimatedVisibility(
+                visible = controls,
+                enter = scaleIn(ReachMotion.fastSpatial(), initialScale = CENTER_PLAY_FROM) + fadeIn(ReachMotion.fastEffects()),
+                exit = scaleOut(ReachMotion.fastEffects(), targetScale = CENTER_PLAY_FROM) + fadeOut(ReachMotion.fastEffects()),
             ) {
-                IconButton(
-                    onClick = {
-                        when {
-                            ended -> {
-                                player.seekTo(0)
-                                player.play()
-                            }
-                            playing -> player.pause()
-                            else -> {
-                                if (failed) player.prepare()
-                                player.play()
-                            }
-                        }
-                    },
+                PlayPauseButton(
+                    playing = false,
+                    onClick = toggle,
+                    size = CENTER_PLAY,
+                    iconSize = 32.dp,
+                    containerColor = VIEWER_PILL,
+                    iconColor = Color.White,
+                )
+            }
+        }
+        if (!gif) {
+            // Стеклянная плашка снизу: play/pause, время, волнистая перемотка, остаток (#487, ADR-0016)
+            AnimatedVisibility(
+                visible = controls,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(ReachMotion.defaultSpatial()) { it / 2 } + fadeIn(ReachMotion.defaultEffects()),
+                exit = slideOutVertically(ReachMotion.defaultEffects()) { it / 2 } + fadeOut(ReachMotion.fastEffects()),
+            ) {
+                val shown = seeking?.let { (it * duration).toLong() } ?: position
+                Row(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(VIEWER_PILL)
+                        .padding(start = 4.dp, end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = stringResource(if (playing) R.string.video_pause else R.string.video_play),
-                        tint = Color.White,
+                    PlayPauseButton(
+                        playing = playing,
+                        onClick = toggle,
+                        size = 40.dp,
+                        iconSize = 22.dp,
+                        containerColor = Color.Transparent,
+                        iconColor = Color.White,
+                    )
+                    Text(
+                        formatDuration(shown / 1000),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(start = 4.dp, end = 10.dp),
+                    )
+                    WavySeekBar(
+                        value = seeking ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                        onValueChange = { seeking = it },
+                        onValueChangeFinished = {
+                            seeking?.let { player.seekTo((it * duration).toLong()) }
+                            seeking = null
+                        },
+                        waving = playing,
+                        color = Color.White,
+                        trackColor = Color.White.copy(alpha = SEEK_TRACK_ALPHA),
+                        modifier = Modifier.weight(1f),
+                    )
+                    // Остаток со знаком минус, как в iOS
+                    Text(
+                        "−" + formatDuration((duration - shown).coerceAtLeast(0L) / 1000),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(start = 10.dp),
                     )
                 }
-                val shown = seeking?.let { (it * duration).toLong() } ?: position
-                Text(
-                    "${formatDuration(shown / 1000)} / ${formatDuration(duration / 1000)}",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Slider(
-                    value = seeking ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-                    onValueChange = { seeking = it },
-                    onValueChangeFinished = {
-                        seeking?.let { player.seekTo((it * duration).toLong()) }
-                        seeking = null
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp),
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = Color.White,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                    ),
-                )
             }
         }
     }
@@ -381,3 +418,6 @@ private fun VideoInfo.ratio(): Float =
 
 private const val POSITION_TICK_MS = 200L
 private const val CONTROLS_HIDE_MS = 3000L
+private val CENTER_PLAY = 64.dp
+private const val CENTER_PLAY_FROM = 0.7f
+private const val SEEK_TRACK_ALPHA = 0.3f

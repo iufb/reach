@@ -7,31 +7,22 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -46,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,6 +51,19 @@ import io.github.iufb.reach.media.AudioTrack
 import io.github.iufb.reach.media.rememberAudioPlayer
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import io.github.iufb.reach.ui.components.glass
+import io.github.iufb.reach.ui.components.PlayPauseButton
+import io.github.iufb.reach.ui.components.WavyProgressLine
+import io.github.iufb.reach.ui.theme.ReachMotion
+import io.github.iufb.reach.ui.theme.ReachTheme
 
 /** Трек в пузыре: обложка с ▶/⏸, название, исполнитель, прогресс и время. */
 @Composable
@@ -126,12 +129,12 @@ private fun Cover(cover: PhotoInfo?, size: Dp) {
 }
 
 /**
- * Мини-плеер под верхней панелью, пока что-то играет (на любом экране, где он размещён).
- * Тап — полный плеер: обложка, перемотка, предыдущий/следующий.
+ * Плашка «сейчас играет» под шапкой, пока что-то играет, как в Telegram iOS (#487): стеклянная, как
+ * «Закреплённое». Тап — к сообщению, которое играет ([onOpen]); отдельного экрана плеера нет, как в iOS.
+ * Появляется и уезжает на пружинах ADR-0016.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NowPlayingBar() {
+internal fun NowPlayingBar(onOpen: (chatId: Long, messageId: Long) -> Unit) {
     val player = rememberAudioPlayer()
     val state by player.state.collectAsState()
     // Последний трек держим, чтобы плашка уезжала анимированно, а не пропадала разом (#215)
@@ -139,90 +142,90 @@ internal fun NowPlayingBar() {
     SideEffect { state.track?.let { lastTrack = it } }
     AnimatedVisibility(
         visible = state.track != null,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = expandVertically(ReachMotion.defaultSpatial()) + fadeIn(ReachMotion.defaultEffects()),
+        exit = shrinkVertically(ReachMotion.defaultEffects()) + fadeOut(ReachMotion.fastEffects()),
     ) {
         val track = state.track ?: lastTrack
-        if (track != null) NowPlayingContent(track, state, player)
+        if (track != null) NowPlayingContent(track, state, player, onOpen)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NowPlayingContent(track: AudioTrack, state: AudioState, player: AudioPlayer) {
-    var expanded by remember { mutableStateOf(false) }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().clickable { expanded = true }) {
+private fun NowPlayingContent(track: AudioTrack, state: AudioState, player: AudioPlayer, onOpen: (Long, Long) -> Unit) {
+    val colors = ReachTheme.colors
+    Box(Modifier.fillMaxWidth().glass(RectangleShape, elevated = false)) {
         Column {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (state.isPlaying) player.pause() else player.resume() }) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(track.chatId, track.messageId) }
+                    .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayPauseButton(
+                    playing = state.isPlaying,
+                    onClick = { if (state.isPlaying) player.pause() else player.resume() },
+                    size = PLAY_SIZE,
+                    iconSize = 20.dp,
+                    containerColor = colors.accent.copy(alpha = PLAY_FILL_ALPHA),
+                    iconColor = colors.accent,
+                )
+                Spacer(Modifier.width(10.dp))
+                // Сменился трек — подписи уезжают вверх, новые приходят снизу на пружине
+                AnimatedContent(
+                    targetState = track,
+                    modifier = Modifier.weight(1f),
+                    contentKey = { it.key },
+                    transitionSpec = {
+                        (slideInVertically(ReachMotion.defaultSpatial()) { it / 2 } + fadeIn(ReachMotion.defaultEffects())) togetherWith
+                            (slideOutVertically(ReachMotion.defaultEffects()) { -it / 2 } + fadeOut(ReachMotion.fastEffects()))
+                    },
+                    label = "nowPlayingTrack",
+                ) { shown ->
+                    // У голосового — имя отправителя и «Голосовое сообщение», у музыки — название и исполнитель
+                    val voiceFrom = shown.isVoice && shown.performer.isNotBlank()
+                    Column {
+                        Text(
+                            if (voiceFrom) shown.performer else trackTitle(shown.title, shown.isVoice),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val subtitle = if (voiceFrom) stringResource(R.string.content_voice_note) else shown.performer
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Box(
+                    Modifier.size(CLOSE_SIZE).clip(CircleShape).clickable(role = Role.Button, onClick = player::stop),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = stringResource(if (state.isPlaying) R.string.video_pause else R.string.video_play),
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.player_close),
+                        modifier = Modifier.size(18.dp),
+                        tint = colors.secondaryLabel,
                     )
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(trackTitle(track.title, track.isVoice), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (track.performer.isNotBlank()) {
-                        Text(
-                            track.performer,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                IconButton(onClick = player::stop) {
-                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.player_close))
-                }
             }
-            LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth().height(2.dp))
-        }
-    }
-    if (expanded) {
-        ModalBottomSheet(onDismissRequest = { expanded = false }) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.fillMaxWidth(0.7f).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary)) {
-                    track.cover?.let {
-                        AsyncImage(it.full ?: it.preview ?: it.minithumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(trackTitle(track.title, track.isVoice), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                if (track.performer.isNotBlank()) {
-                    Text(track.performer, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Slider(value = state.progress, onValueChange = player::seekTo, modifier = Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatDuration(state.positionMs / 1000), style = MaterialTheme.typography.labelMedium)
-                    Text(formatDuration(state.durationMs / 1000), style = MaterialTheme.typography.labelMedium)
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 24.dp),
-                ) {
-                    IconButton(onClick = player::previous) {
-                        Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = stringResource(R.string.player_previous))
-                    }
-                    FilledIconButton(
-                        onClick = { if (state.isPlaying) player.pause() else player.resume() },
-                        modifier = Modifier.size(64.dp),
-                        shape = CircleShape,
-                    ) {
-                        Icon(
-                            painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                            contentDescription = stringResource(if (state.isPlaying) R.string.video_pause else R.string.video_play),
-                        )
-                    }
-                    IconButton(onClick = player::next, enabled = state.hasNext) {
-                        Icon(painterResource(R.drawable.ic_skip_next), contentDescription = stringResource(R.string.player_next))
-                    }
-                }
-            }
+            // Прогресс — волна, пока играет; на паузе разглаживается (ADR-0016)
+            WavyProgressLine(
+                progress = { state.progress },
+                waving = state.isPlaying,
+                color = colors.accent,
+                trackColor = colors.accent.copy(alpha = TRACK_ALPHA),
+                modifier = Modifier.fillMaxWidth().height(PROGRESS_HEIGHT).padding(horizontal = 8.dp),
+            )
+            HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
         }
     }
 }
@@ -235,6 +238,11 @@ private fun trackTitle(title: String, isVoice: Boolean): String = when {
 }
 
 private val AUDIO_INFO_WIDTH = 200.dp
+private val PLAY_SIZE = 34.dp
+private val CLOSE_SIZE = 36.dp
+private val PROGRESS_HEIGHT = 8.dp
+private const val PLAY_FILL_ALPHA = 0.12f
+private const val TRACK_ALPHA = 0.2f
 
 /** Полоса трека цветом пузыря; без воспроизведения — бледная, но того же цвета. */
 @Composable
