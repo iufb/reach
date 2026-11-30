@@ -76,6 +76,8 @@ fun WavySeekBar(
     modifier: Modifier = Modifier,
     onValueChangeFinished: () -> Unit = {},
     strokeWidth: Dp = 3.dp,
+    /** `false` — без бегунка и без перемотки (трек не играет). */
+    enabled: Boolean = true,
 ) {
     var dragging by remember { mutableStateOf(false) }
     val wave = rememberWave(waving && !dragging)
@@ -89,7 +91,8 @@ fun WavySeekBar(
                 progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
                 setProgress { change(it.coerceIn(0f, 1f)); finished(); true }
             }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     dragging = true
@@ -104,7 +107,7 @@ fun WavySeekBar(
                 }
             },
     ) {
-        val thumb = Size(THUMB_WIDTH.toPx(), THUMB_HEIGHT.toPx() + THUMB_GROW.toPx() * thumbGrow)
+        val thumb = if (enabled) Size(THUMB_WIDTH.toPx(), THUMB_HEIGHT.toPx() + THUMB_GROW.toPx() * thumbGrow) else null
         drawWavyLine(value.coerceIn(0f, 1f), wave, color, trackColor, strokeWidth.toPx(), thumb)
     }
 }

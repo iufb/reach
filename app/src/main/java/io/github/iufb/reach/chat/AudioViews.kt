@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -49,7 +48,6 @@ import io.github.iufb.reach.media.AudioPlayer
 import io.github.iufb.reach.media.AudioState
 import io.github.iufb.reach.media.AudioTrack
 import io.github.iufb.reach.media.rememberAudioPlayer
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInVertically
@@ -64,6 +62,7 @@ import io.github.iufb.reach.ui.components.PlayPauseButton
 import io.github.iufb.reach.ui.components.WavyProgressLine
 import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
+import io.github.iufb.reach.ui.components.WavySeekBar
 
 /** Трек в пузыре: обложка с ▶/⏸, название, исполнитель, прогресс и время. */
 @Composable
@@ -78,14 +77,15 @@ internal fun AudioRow(
     val playing = playback?.isPlaying == true
     Row(modifier.padding(vertical = 2.dp).widthIn(max = 280.dp), verticalAlignment = Alignment.CenterVertically) {
         // Без обложки — круглая кнопка, как в Telegram iOS; с обложкой — скруглённый квадрат
-        Box(Modifier.size(48.dp).clip(if (audio.cover != null) RoundedCornerShape(8.dp) else CircleShape).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
-            Cover(audio.cover, 48.dp)
-            Box(Modifier.fillMaxSize().background(bubbleStyle().accent.copy(alpha = if (audio.cover != null) 0.45f else 1f)))
-            Icon(
-                painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = stringResource(if (playing) R.string.video_pause else R.string.video_play),
-                tint = bubbleStyle().onAccent,
-            )
+        // Expressive (ADR-0016, #487): play/pause с морфингом; с обложкой — значок поверх затемнённой обложки
+        if (audio.cover != null) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                Cover(audio.cover, 48.dp)
+                Box(Modifier.fillMaxSize().background(bubbleStyle().accent.copy(alpha = 0.45f)))
+                PlayPauseButton(playing, onToggle, size = 48.dp, iconSize = 24.dp, containerColor = Color.Transparent, iconColor = bubbleStyle().onAccent)
+            }
+        } else {
+            PlayPauseButton(playing, onToggle, size = 48.dp, iconSize = 24.dp, containerColor = bubbleStyle().accent, iconColor = bubbleStyle().onAccent)
         }
         // Ширина и высота не зависят от того, играет ли трек: иначе при старте и остановке лента дёргается (#215)
         Column(Modifier.padding(start = 10.dp).width(AUDIO_INFO_WIDTH)) {
@@ -99,12 +99,15 @@ internal fun AudioRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Slider(
+            // Перемотка — волна, пока играет (как плашка в шапке, #487)
+            WavySeekBar(
                 value = playback?.progress ?: 0f,
                 onValueChange = onSeek,
+                waving = playing,
+                color = bubbleStyle().accent,
+                trackColor = bubbleStyle().accent.copy(alpha = if (playback != null) 0.25f else 0.2f),
                 enabled = playback != null,
-                colors = trackColors(bubbleStyle().accent),
-                modifier = Modifier.height(24.dp).fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
             )
             Text(
                 if (playback != null) {
@@ -244,13 +247,3 @@ private val PROGRESS_HEIGHT = 8.dp
 private const val PLAY_FILL_ALPHA = 0.12f
 private const val TRACK_ALPHA = 0.2f
 
-/** Полоса трека цветом пузыря; без воспроизведения — бледная, но того же цвета. */
-@Composable
-private fun trackColors(accent: Color) = SliderDefaults.colors(
-    thumbColor = accent,
-    activeTrackColor = accent,
-    inactiveTrackColor = accent.copy(alpha = 0.25f),
-    disabledThumbColor = accent.copy(alpha = 0.5f),
-    disabledActiveTrackColor = accent.copy(alpha = 0.5f),
-    disabledInactiveTrackColor = accent.copy(alpha = 0.2f),
-)
