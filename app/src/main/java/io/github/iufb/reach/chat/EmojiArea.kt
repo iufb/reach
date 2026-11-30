@@ -278,8 +278,8 @@ internal val LocalPanelBottomInset = compositionLocalOf { 0.dp }
 /**
  * Содержимое панели и переключатель «Эмодзи | Стикеры» под ним, как в Telegram iOS. Высоту задаёт
  * [ChatBottomArea]; смена вкладки меняет только содержимое, а не размер.
- * На стикерах переключатель парит поверх сетки и прячется, пока сетку крутят вниз, а при прокрутке вверх
- * возвращается (#456). У эмодзи внизу свой ряд категорий — там переключатель стоит под содержимым.
+ * Переключатель парит поверх сетки и прячется, пока сетку крутят вниз, а при прокрутке вверх возвращается
+ * (#456) — и у стикеров, и у эмодзи (у эмодзи ряд категорий теперь сверху, как ряд паков).
  */
 @Composable
 private fun PanelTabs(
@@ -289,7 +289,7 @@ private fun PanelTabs(
     emojiContent: @Composable () -> Unit,
     stickerContent: @Composable () -> Unit,
 ) {
-    val floating = showTabs && tab == PanelTab.Stickers
+    val floating = showTabs
     val tabsHeight = with(LocalDensity.current) { TABS_BLOCK.toPx() }
     // 0 — плашка на месте, tabsHeight — ушла вниз; вверх — сразу возвращается целиком, вниз — за пальцем
     val hidden = remember { Animatable(0f) }
@@ -311,7 +311,6 @@ private fun PanelTabs(
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(bottom = if (showTabs && !floating) TABS_BLOCK else 0.dp)
                 .nestedScroll(connection),
         ) {
             CompositionLocalProvider(LocalPanelBottomInset provides if (floating) TABS_BLOCK else 0.dp) {

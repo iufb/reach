@@ -13,7 +13,6 @@ import io.github.iufb.reach.ui.components.SearchField
 import io.github.iufb.reach.ui.format.AppLocale
 import io.github.iufb.reach.ui.theme.ReachTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +52,21 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import io.github.iufb.reach.chat.LocalPanelBottomInset
+import io.github.iufb.reach.ui.components.PanelHeader
+import io.github.iufb.reach.ui.components.TrackPanelGrid
+import io.github.iufb.reach.ui.components.rememberPanelStripScroll
+import io.github.iufb.reach.ui.components.panelStrip
+import io.github.iufb.reach.ui.components.panelSearch
 
 @HiltViewModel
 class EmojiPickerViewModel @Inject constructor(private val repository: EmojiRepository) : ViewModel() {
@@ -94,9 +108,10 @@ class EmojiPickerViewModel @Inject constructor(private val repository: EmojiRepo
 private const val RECENT_ICON = "🕘"
 
 /**
- * Панель эмодзи вместо клавиатуры (Telegram iOS): поиск сверху, сетка, внизу — ряд категорий.
- * Значок категории прокручивает сетку к ней. Высоту задаёт вызывающий: панель занимает место клавиатуры.
- * [onSearchFocusChange] — фокус в поиске: открывается клавиатура, и панель сжимается до строки результатов.
+ * Панель эмодзи вместо клавиатуры, устроена как панель стикеров (Telegram iOS, #456): сверху ряд категорий,
+ * под ним поиск, дальше сетка ([PanelHeader]). Прокрутка вниз прячет ряд, вверх — возвращает; поиск — только у
+ * самого верха. Значок категории прокручивает сетку к ней. Высоту задаёт вызывающий: панель занимает место
+ * клавиатуры. [onSearchFocusChange] — фокус в поиске: открывается клавиатура, и панель сжимается до строки результатов.
  */
 @Composable
 fun EmojiPanel(
@@ -114,6 +129,8 @@ fun EmojiPanel(
         onPick(emoji)
     }
     val colors = ReachTheme.colors
+    val density = LocalDensity.current
+    val bottomInset = LocalPanelBottomInset.current
 
     // Секции сетки: недавние (если есть) и категории; индекс заголовка секции в сетке — для значков категорий
     val sections = remember(categories, recent) {
@@ -125,75 +142,132 @@ fun EmojiPanel(
     val headerIndex = remember(sections) {
         sections.runningFold(0) { acc, (_, emojis) -> acc + 1 + emojis.size }.dropLast(1)
     }
-    val grid = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
-    val selectedTab by remember(headerIndex) {
-        derivedStateOf { headerIndex.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0) }
-    }
+    val header = remember { PanelHeader() }
+    var focused by remember { mutableStateOf(false) }
+    val searching = focused || query.isNotBlank()
+    val stripPx = with(density) { STRIP_HEIGHT.roundToPx() }
+    val searchTop = with(density) { header.searchHeight.toDp() }
 
-    Column(modifier.fillMaxWidth()) {
+    Box(modifier.fillMaxSize().clipToBounds()) {
+        val found = results
+        if (found != null) {
+            if (found.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(top = searchTop, bottom = bottomInset), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.emoji_nothing_found), color = colors.secondaryLabel)
+                }
+            } else {
+                LazyVerticalGrid(
+                    GridCells.Adaptive(CELL),
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = searchTop, bottom = bottomInset),
+                ) {
+                    items(found) { EmojiCell(it, pick) }
+                }
+            }
+        } else if (sections.isNotEmpty()) {
+            EmojiBrowse(sections, headerIndex, recent.isNotEmpty(), header, searching, pick)
+        }
+        // Одно поле на все режимы — фокус и клавиатура не теряются при переходе к результатам
         SearchField(
             query = query,
             onQueryChange = viewModel::onQueryChange,
             modifier = Modifier
+                .zIndex(1f)
+                .panelSearch(header, stripPx, searching)
                 .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)
-                .onFocusChanged { onSearchFocusChange(it.isFocused) },
+                .onFocusChanged {
+                    focused = it.isFocused
+                    onSearchFocusChange(it.isFocused)
+                },
             placeholder = stringResource(R.string.emoji_search),
         )
-        val found = results
-        if (found != null) {
-            if (found.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.emoji_nothing_found), color = colors.secondaryLabel)
-                }
-            } else {
-                LazyVerticalGrid(GridCells.Adaptive(CELL), Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
-                    items(found) { EmojiCell(it, pick) }
-                }
-            }
-            return@Column
-        }
-        LazyVerticalGrid(GridCells.Adaptive(CELL), Modifier.weight(1f).padding(horizontal = 6.dp), state = grid) {
-            sections.forEachIndexed { i, (_, emojis) ->
-                item(key = "header-$i", span = { GridItemSpan(maxLineSpan) }) {
-                    val title = if (i == 0 && recent.isNotEmpty()) stringResource(R.string.emoji_recent) else null
-                    if (title != null) {
-                        Text(
-                            title.uppercase(AppLocale),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.secondaryLabel,
-                        )
-                    } else {
-                        Box(Modifier.height(4.dp))
-                    }
-                }
-                items(emojis, key = { "$i-$it" }) { EmojiCell(it, pick) }
-            }
-        }
-        // Все категории разом, как на iOS: значки делят ширину поровну, прокрутки нет
-        if (sections.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().height(TAB_ROW).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    }
+}
+
+/** Ряд категорий сверху и сетка эмодзи под ним (шапка — [PanelHeader]). */
+@Composable
+private fun EmojiBrowse(
+    sections: List<Pair<String, List<String>>>,
+    headerIndex: List<Int>,
+    hasRecent: Boolean,
+    header: PanelHeader,
+    searching: Boolean,
+    pick: (String) -> Unit,
+) {
+    val colors = ReachTheme.colors
+    val density = LocalDensity.current
+    val grid = rememberLazyGridState()
+    TrackPanelGrid(header, grid)
+    val stripScroll = rememberPanelStripScroll(header, STRIP_HEIGHT, searching)
+    val scope = rememberCoroutineScope()
+    // Выбранный тапом значок держится, пока сетку не потянут: короткую последнюю категорию не докрутить до верха
+    var tapped by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(grid) {
+        grid.interactionSource.interactions.collect { if (it is DragInteraction.Start) tapped = null }
+    }
+    val scrolled by remember(headerIndex) {
+        derivedStateOf { headerIndex.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0) }
+    }
+    val selected = tapped?.takeIf { it < sections.size } ?: scrolled
+    val bottomInset = LocalPanelBottomInset.current
+
+    // Все категории разом, как на iOS: значки делят ширину поровну, прокрутки нет
+    Row(
+        Modifier
+            .zIndex(2f)
+            .panelStrip(header, searching)
+            .fillMaxWidth()
+            .height(STRIP_HEIGHT)
+            .background(colors.cell)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        sections.forEachIndexed { i, (icon, _) ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(if (i == selected) colors.fill else Color.Transparent)
+                    .clickable {
+                        tapped = i
+                        // Под рядом категорий, без пустого места от ушедшего поиска; первая — к самому верху
+                        scope.launch { grid.scrollToItem(headerIndex[i], if (i == 0) 0 else header.searchHeight) }
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                sections.forEachIndexed { i, (icon, _) ->
-                    val selected = i == selectedTab
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                            .padding(2.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) colors.fill else Color.Transparent)
-                            .clickable { scope.launch { grid.scrollToItem(headerIndex[i]) } },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(icon, fontSize = 18.sp)
-                    }
+                Text(icon, fontSize = 18.sp)
+            }
+        }
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(CELL),
+        Modifier.fillMaxSize().nestedScroll(stripScroll),
+        state = grid,
+        contentPadding = PaddingValues(
+            start = 6.dp,
+            end = 6.dp,
+            top = STRIP_HEIGHT + with(density) { header.searchHeight.toDp() },
+            bottom = 8.dp + bottomInset,
+        ),
+    ) {
+        sections.forEachIndexed { i, (_, emojis) ->
+            item(key = "header-$i", span = { GridItemSpan(maxLineSpan) }) {
+                val title = if (i == 0 && hasRecent) stringResource(R.string.emoji_recent) else null
+                if (title != null) {
+                    Text(
+                        title.uppercase(AppLocale),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.secondaryLabel,
+                    )
+                } else {
+                    Box(Modifier.height(4.dp))
                 }
             }
+            items(emojis, key = { "$i-$it" }) { EmojiCell(it, pick) }
         }
     }
 }
@@ -209,4 +283,5 @@ private fun EmojiCell(emoji: String, onPick: (String) -> Unit) {
 }
 
 private val CELL = 44.dp
-private val TAB_ROW = 40.dp
+/** Ряд категорий — той же высоты, что ряд паков у стикеров. */
+private val STRIP_HEIGHT = 44.dp
