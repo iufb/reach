@@ -157,28 +157,32 @@ fun CallHistoryScreen(
                     }
                 }
             }
-            ReachTopBar(
-                title = null,
-                navigation = {
-                    if (!groups.isNullOrEmpty() || editing) {
-                        PillTextButton(
-                            stringResource(if (editing) R.string.calls_done else R.string.calls_edit),
-                            onClick = { editing = !editing },
-                            bold = editing,
-                        )
-                    }
-                },
-            )
-            SegmentedControl(
-                items = listOf(stringResource(R.string.calls_all), stringResource(R.string.calls_missed)),
-                selected = if (onlyMissed) 1 else 0,
-                onSelect = { viewModel.onlyMissed.value = it == 1 },
-                modifier = Modifier
+            // Градиент под шапкой — от общей шапки; сами «Изменить» и сегменты — строкой поверх
+            ReachTopBar(title = null)
+            Row(
+                Modifier
                     .align(Alignment.TopCenter)
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = (TopBarHeight - 36.dp) / 2)
-                    .width(SEGMENTS_WIDTH),
-            )
+                    .height(TopBarHeight)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!groups.isNullOrEmpty() || editing) {
+                    PillTextButton(
+                        stringResource(if (editing) R.string.calls_done else R.string.calls_edit),
+                        onClick = { editing = !editing },
+                        bold = editing,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                }
+                SegmentedControl(
+                    items = listOf(stringResource(R.string.calls_all), stringResource(R.string.calls_missed)),
+                    selected = if (onlyMissed) 1 else 0,
+                    onSelect = { viewModel.onlyMissed.value = it == 1 },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             MainTabBar(MainTab.Calls, onSelectTab, Modifier.align(Alignment.BottomCenter))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
         }
@@ -332,7 +336,6 @@ private fun EmptyCalls(onlyMissed: Boolean) {
 
 private val ROW_HEIGHT = 60.dp
 private val OUTGOING_SLOT = 28.dp
-private val SEGMENTS_WIDTH = 200.dp
 
 /** За сколько строк до конца подгружать следующую страницу. */
 private const val LOAD_MORE_AHEAD = 10
