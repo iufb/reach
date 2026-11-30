@@ -63,6 +63,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iufb.reach.R
 import io.github.iufb.reach.chat.MediaViewer
+import io.github.iufb.reach.chat.mediaThumb
+import io.github.iufb.reach.chat.photoTransitionKey
 import io.github.iufb.reach.chat.PhotoViewer
 import io.github.iufb.reach.chat.RichTextView
 import io.github.iufb.reach.chats.RichText
@@ -294,7 +296,11 @@ private fun Header(profile: Profile, title: String, onPhoto: () -> Unit, modifie
                 profile.title,
                 profile.photo,
                 profile.accentColorId,
-                modifier = Modifier.clip(CircleShape).clickable(enabled = profile.fullPhoto != null, onClick = onPhoto),
+                modifier = Modifier
+                    // Полный аватар вылетает из круга и возвращается в него (#445)
+                    .then(profile.fullPhoto?.let { Modifier.mediaThumb(photoTransitionKey(it), corner = AVATAR / 2) } ?: Modifier)
+                    .clip(CircleShape)
+                    .clickable(enabled = profile.fullPhoto != null, onClick = onPhoto),
                 size = AVATAR,
             )
         }

@@ -43,6 +43,8 @@ import io.github.iufb.reach.chat.Message
 import io.github.iufb.reach.chat.PhotoThumbnail
 import io.github.iufb.reach.chat.VideoThumbnail
 import io.github.iufb.reach.chat.ViewerItem
+import io.github.iufb.reach.chat.mediaThumb
+import io.github.iufb.reach.chat.transitionKey
 import io.github.iufb.reach.chat.VoiceNoteView
 import io.github.iufb.reach.chats.DocumentInfo
 import io.github.iufb.reach.chats.MessageBody
@@ -88,7 +90,7 @@ fun LazyGridScope.galleryItems(
                     onClick = { actions.onOpenMedia(viewerItems, viewerItems.indexOf(item)) },
                     onShowInChat = { actions.onShowInChat(message) },
                 ) { modifier ->
-                    Box(modifier.fillMaxWidth().aspectRatio(1f).background(ReachTheme.colors.fill)) {
+                    Box(modifier.fillMaxWidth().aspectRatio(1f).mediaThumb(item.transitionKey).background(ReachTheme.colors.fill)) {
                         when (item) {
                             is ViewerItem.Photo -> PhotoThumbnail(item.photo, square = true)
                             is ViewerItem.Video -> VideoThumbnail(item.video, square = true)

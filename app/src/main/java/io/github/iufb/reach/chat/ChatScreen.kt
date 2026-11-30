@@ -1558,6 +1558,7 @@ private fun MessageContent(
                     body.photo,
                     Modifier
                         .padding(vertical = 2.dp)
+                        .mediaThumb(photoTransitionKey(body.photo), corner = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .spoilerBlur(spoiler.hidden)
                         .messageLongPress(message, interactions) {
@@ -1576,6 +1577,7 @@ private fun MessageContent(
                     body.video,
                     Modifier
                         .padding(vertical = 2.dp)
+                        .mediaThumb(ViewerItem.Video(body.video).transitionKey, corner = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .spoilerBlur(spoiler.hidden)
                         .messageLongPress(message, interactions) {
@@ -1660,6 +1662,7 @@ private fun MessageContent(
                     body.animation,
                     Modifier
                         .padding(vertical = 2.dp)
+                        .mediaThumb(ViewerItem.Animation(body.animation).transitionKey, corner = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .spoilerBlur(spoiler.hidden)
                         .messageLongPress(message, interactions) {
@@ -1732,7 +1735,7 @@ private fun AlbumContent(album: List<Message>, interactions: MessageInteractions
                             val spoiler = rememberMediaSpoiler(message.id, body.hasSpoiler)
                             PhotoThumbnail(
                                 body.photo,
-                                Modifier.spoilerBlur(spoiler.hidden).messageLongPress(message, interactions) {
+                                Modifier.mediaThumb(photoTransitionKey(body.photo), corner = 4.dp).spoilerBlur(spoiler.hidden).messageLongPress(message, interactions) {
                                     spoiler.open {
                                         interactions.onOpenMedia(media, media.indexOf(ViewerItem.Photo(body.photo)).coerceAtLeast(0))
                                     }
@@ -1746,7 +1749,7 @@ private fun AlbumContent(album: List<Message>, interactions: MessageInteractions
                             val spoiler = rememberMediaSpoiler(message.id, body.hasSpoiler)
                             VideoThumbnail(
                                 body.video,
-                                Modifier.spoilerBlur(spoiler.hidden).messageLongPress(message, interactions) {
+                                Modifier.mediaThumb(ViewerItem.Video(body.video).transitionKey, corner = 4.dp).spoilerBlur(spoiler.hidden).messageLongPress(message, interactions) {
                                     spoiler.open {
                                         interactions.onOpenMedia(media, media.indexOf(ViewerItem.Video(body.video)).coerceAtLeast(0))
                                     }
