@@ -1,7 +1,9 @@
 // JNI-мост к tgcalls (ADR-0015):
 // - io.github.iufb.reach.core.voip.TgCalls — версии реализаций и max layer для callProtocol;
 // - io.github.iufb.reach.core.voip.CallInstance — звонок один-на-один: создание из callStateReady,
-//   сигнализация, микрофон, завершение. Колбэки tgcalls приходят из его потоков и уходят в Kotlin как есть.
+//   сигнализация, микрофон, видео, завершение. Колбэки tgcalls приходят из его потоков и уходят в Kotlin как есть;
+// - io.github.iufb.reach.core.voip.VideoCapture — захват камеры (#411): кадры идут в свой org.webrtc.VideoSink
+//   (превью) и, после setVideoCapture, собеседнику. Камеру открывает VideoCapturerDevice (Java).
 
 #include <jni.h>
 
@@ -17,6 +19,9 @@
 #include "Instance.h"
 #include "InstanceImpl.h"
 #include "VideoCaptureInterface.h"
+#include "StaticThreads.h"
+#include "media/base/media_constants.h"
+#include "platform/android/AndroidContext.h"
 #include "tgcalls/v2/InstanceV2Impl.h"
 #include "tgcalls/v2/InstanceV2ReferenceImpl.h"
 #if defined(__aarch64__)
@@ -27,6 +32,7 @@
 #include "rtc_base/ssl_adapter.h"
 #include "sdk/android/native_api/base/init.h"
 #include "sdk/android/native_api/jni/jvm.h"
+#include "sdk/android/native_api/video/wrapper.h"
 
 using namespace tgcalls;
 
@@ -55,7 +61,14 @@ struct Holder {
     std::unique_ptr<Instance> instance;
     jobject peer = nullptr; // global ref на CallInstance
     std::string persistentStatePath;
+    // Видео собеседника: tgcalls держит слабую ссылку, владеет звонок
+    std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>> remoteSink;
+    std::shared_ptr<VideoCaptureInterface> capture;
 };
+
+// Захват камеры живёт отдельно от звонка: превью включается до ответа, звонок подхватывает его позже
+using CaptureHolder = std::shared_ptr<VideoCaptureInterface>;
+CaptureHolder *captureHolder(jlong ptr) { return reinterpret_cast<CaptureHolder *>(ptr); }
 
 std::once_flag gWebrtcOnce;
 
@@ -198,7 +211,8 @@ Java_io_github_iufb_reach_core_voip_CallInstance_nativeCreate(
     jstring version, jdouble initializationTimeout, jdouble receiveTimeout,
     jboolean enableP2p, jint maxLayer, jstring customParameters,
     jobjectArray servers, jbyteArray encryptionKey, jboolean isOutgoing,
-    jstring persistentStatePath, jstring logPath, jint networkType, jboolean muted) {
+    jstring persistentStatePath, jstring logPath, jint networkType, jboolean muted,
+    jobject remoteSink, jlong capture) {
     initWebrtc(env);
 
     if (gPeer.onState == nullptr) {
@@ -241,6 +255,7 @@ Java_io_github_iufb_reach_core_voip_CallInstance_nativeCreate(
             .statsLogPath = {log.empty() ? std::string() : log + ".stats"},
             .maxApiLayer = maxLayer,
             .enableHighBitrateVideo = true,
+            .preferredVideoCodecs = {cricket::kVp9CodecName},
             .customParameters = toStd(env, customParameters),
         },
         .encryptionKey = EncryptionKey(std::move(key), isOutgoing == JNI_TRUE),
@@ -267,6 +282,10 @@ Java_io_github_iufb_reach_core_voip_CallInstance_nativeCreate(
         },
     };
     descriptor.version = toStd(env, version);
+    if (capture != 0) {
+        h->capture = *captureHolder(capture);
+        descriptor.videoCapture = h->capture;
+    }
     descriptor.persistentState.value = readFile(h->persistentStatePath);
 
     const jsize count = env->GetArrayLength(servers);
@@ -323,7 +342,53 @@ Java_io_github_iufb_reach_core_voip_CallInstance_nativeCreate(
     }
     h->instance->setNetworkType(static_cast<NetworkType>(networkType));
     h->instance->setMuteMicrophone(muted == JNI_TRUE);
+    if (remoteSink != nullptr) {
+        h->remoteSink = webrtc::JavaToNativeVideoSink(env, remoteSink);
+        h->instance->setIncomingVideoOutput(h->remoteSink);
+    }
     return reinterpret_cast<jlong>(h);
+}
+
+/** Включить (capture ≠ 0) или выключить своё видео посреди звонка. */
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_iufb_reach_core_voip_CallInstance_nativeSetVideoCapture(JNIEnv *, jclass, jlong ptr, jlong capture) {
+    Holder *h = holder(ptr);
+    h->capture = capture != 0 ? *captureHolder(capture) : nullptr;
+    h->instance->setVideoCapture(h->capture);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_iufb_reach_core_voip_CallInstance_nativeSetRequestedVideoAspect(JNIEnv *, jclass, jlong ptr, jfloat aspect) {
+    holder(ptr)->instance->setRequestedVideoAspect(aspect);
+}
+
+/** Захват камеры: front — фронтальная. Кадры сразу идут в localSink (превью). 0 — камеры нет. */
+extern "C" JNIEXPORT jlong JNICALL
+Java_io_github_iufb_reach_core_voip_VideoCapture_nativeCreate(JNIEnv *env, jclass, jobject localSink, jboolean front) {
+    initWebrtc(env);
+    auto context = std::make_shared<AndroidContext>(env, nullptr, nullptr, false);
+    std::unique_ptr<VideoCaptureInterface> capture =
+        VideoCaptureInterface::Create(StaticThreads::getThreads(), front ? "front" : "back", false, context);
+    if (!capture) return 0;
+    capture->setOutput(webrtc::JavaToNativeVideoSink(env, localSink));
+    capture->setState(VideoState::Active);
+    return reinterpret_cast<jlong>(new CaptureHolder(std::move(capture)));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_iufb_reach_core_voip_VideoCapture_nativeSwitchCamera(JNIEnv *, jclass, jlong ptr, jboolean front) {
+    (*captureHolder(ptr))->switchToDevice(front ? "front" : "back", false);
+}
+
+/** state: 0 — выключено, 1 — пауза, 2 — идёт (tgcalls::VideoState). */
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_iufb_reach_core_voip_VideoCapture_nativeSetState(JNIEnv *, jclass, jlong ptr, jint state) {
+    (*captureHolder(ptr))->setState(static_cast<VideoState>(state));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_iufb_reach_core_voip_VideoCapture_nativeDestroy(JNIEnv *, jclass, jlong ptr) {
+    delete captureHolder(ptr);
 }
 
 extern "C" JNIEXPORT void JNICALL

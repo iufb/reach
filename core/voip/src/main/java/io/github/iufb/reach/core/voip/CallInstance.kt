@@ -18,6 +18,9 @@ class CallInstance private constructor(private val listener: Listener) {
         fun onSignalingData(data: ByteArray)
         /** Микрофон собеседника выключен (`true`). */
         fun onRemoteMuted(muted: Boolean)
+
+        /** Видео собеседника: включено (кадры идут в remoteSink из [start]) или выключено / на паузе. */
+        fun onRemoteVideo(active: Boolean) {}
         /** tgcalls остановился; [debugLog] — для `sendCallDebugInformation`. */
         fun onStopped(debugLog: String)
     }
@@ -53,6 +56,16 @@ class CallInstance private constructor(private val listener: Listener) {
         if (!stopped.get()) nativeSetMuted(ptr, muted)
     }
 
+    /** Включить своё видео ([capture]) или выключить (`null`) посреди звонка. */
+    fun setVideoCapture(capture: VideoCapture?) {
+        if (!stopped.get()) nativeSetVideoCapture(ptr, capture?.ptr ?: 0L)
+    }
+
+    /** Пропорции, в которых хотим получать видео собеседника (ширина / высота экрана). */
+    fun setRequestedVideoAspect(aspect: Float) {
+        if (!stopped.get()) nativeSetRequestedVideoAspect(ptr, aspect)
+    }
+
     fun setNetworkType(type: NetworkType) {
         if (!stopped.get()) nativeSetNetworkType(ptr, type.ordinal)
     }
@@ -70,7 +83,11 @@ class CallInstance private constructor(private val listener: Listener) {
     private fun onSignalBars(bars: Int) = listener.onSignalBars(bars)
     private fun onSignalingData(data: ByteArray) = listener.onSignalingData(data)
     private fun onAudioLevels(mine: Float, remote: Float) = Unit
-    private fun onRemoteMediaState(audio: Int, video: Int) = listener.onRemoteMuted(audio == 0)
+    private fun onRemoteMediaState(audio: Int, video: Int) {
+        // tgcalls: AudioState Muted=0 / Active=1, VideoState Inactive=0 / Paused=1 / Active=2
+        listener.onRemoteMuted(audio == 0)
+        listener.onRemoteVideo(video == 2)
+    }
     private fun onStopped(debugLog: String) = listener.onStopped(debugLog)
 
     companion object {
@@ -93,12 +110,17 @@ class CallInstance private constructor(private val listener: Listener) {
             networkType: NetworkType,
             muted: Boolean,
             listener: Listener,
+            /** Сюда идут кадры собеседника; `null` — аудиозвонок без приёма видео. */
+            remoteSink: org.webrtc.VideoSink? = null,
+            /** Своё видео с первой секунды звонка. */
+            capture: VideoCapture? = null,
         ): CallInstance {
             TgCalls.requireLoaded()
             val instance = CallInstance(listener)
             instance.ptr = nativeCreate(
                 instance, version, initializationTimeoutSec, receiveTimeoutSec, allowP2p, maxLayer, customParameters,
                 servers.toTypedArray(), encryptionKey, isOutgoing, persistentStatePath, logPath, networkType.ordinal, muted,
+                remoteSink, capture?.ptr ?: 0L,
             )
             return instance
         }
@@ -107,7 +129,7 @@ class CallInstance private constructor(private val listener: Listener) {
             peer: CallInstance, version: String, initializationTimeout: Double, receiveTimeout: Double,
             enableP2p: Boolean, maxLayer: Int, customParameters: String, servers: Array<Server>,
             encryptionKey: ByteArray, isOutgoing: Boolean, persistentStatePath: String, logPath: String,
-            networkType: Int, muted: Boolean,
+            networkType: Int, muted: Boolean, remoteSink: org.webrtc.VideoSink?, capture: Long,
         ): Long
 
         @JvmStatic private external fun nativeReceiveSignalingData(ptr: Long, data: ByteArray)
@@ -115,5 +137,7 @@ class CallInstance private constructor(private val listener: Listener) {
         @JvmStatic private external fun nativeSetNetworkType(ptr: Long, type: Int)
         @JvmStatic private external fun nativePreferredRelayId(ptr: Long): Long
         @JvmStatic private external fun nativeStop(ptr: Long)
+        @JvmStatic private external fun nativeSetVideoCapture(ptr: Long, capture: Long)
+        @JvmStatic private external fun nativeSetRequestedVideoAspect(ptr: Long, aspect: Float)
     }
 }
