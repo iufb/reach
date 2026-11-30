@@ -73,6 +73,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -192,7 +193,12 @@ internal fun MediaViewer(items: List<ViewerItem>, initial: Int, onDismiss: () ->
         val drag = remember { mutableFloatStateOf(0f) }
         val toggleChrome = { chrome = !chrome }
         val onDrag = { dy: Float -> drag.floatValue = dy }
-        LaunchedEffect(Unit) { progress.animateTo(1f, tween(OPEN_MS, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(Unit) {
+            // Окно диалога появляется на экране через пару кадров: полёт начинаем, когда медиа уже нарисовано
+            // в границах миниатюры, иначе его начало пропадает и открытие выглядит рывком
+            repeat(WINDOW_SETTLE_FRAMES) { withFrameNanos { } }
+            progress.animateTo(1f, tween(OPEN_MS, easing = FastOutSlowInEasing))
+        }
         // Миниатюра открытого медиа скрыта, пока оно в просмотре; пролистали — показывается прежняя
         LaunchedEffect(pager) {
             snapshotFlow { pager.currentPage }.collect { if (!closing) MediaTransitions.hidden = items.getOrNull(it)?.transitionKey }
@@ -445,6 +451,7 @@ private const val CHROME_FADE_MS = 180
 /** Полёт из миниатюры и обратно — по записи Telegram iOS. */
 private const val OPEN_MS = 280
 private const val CLOSE_MS = 240
+private const val WINDOW_SETTLE_FRAMES = 3
 private const val NOTICE_MS = 2_000L
 
 internal const val MIN_RATIO = 0.6f
