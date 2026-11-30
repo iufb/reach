@@ -186,6 +186,10 @@ internal fun MediaViewer(items: List<ViewerItem>, initial: Int, onDismiss: () ->
             scope.launch {
                 progress.animateTo(0f, tween(CLOSE_MS, easing = FastOutSlowInEasing))
                 MediaTransitions.hidden = null
+                // Миниатюра проявится только в следующем кадре окна чата, а окно просмотра пропадает сразу,
+                // как только его убрали из композиции: между ними был кадр без картинки — она мигала.
+                // Держим просмотр (он сейчас ровно поверх миниатюры), пока окно чата не отрисует её
+                repeat(CLOSE_HANDOFF_FRAMES) { withFrameNanos { } }
                 currentDismiss()
             }
         }
@@ -499,6 +503,8 @@ private const val CHROME_FADE_MS = 180
 /** Полёт из миниатюры и обратно — по записи Telegram iOS. */
 private const val OPEN_MS = 280
 private const val CLOSE_MS = 240
+/** Кадров, которые просмотр ещё держится поверх уже видимой миниатюры при закрытии (передача без мигания). */
+private const val CLOSE_HANDOFF_FRAMES = 3
 private const val WINDOW_SHOW_TIMEOUT_MS = 500L
 private const val NOTICE_MS = 2_000L
 
