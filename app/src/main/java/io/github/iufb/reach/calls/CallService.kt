@@ -1,10 +1,12 @@
 package io.github.iufb.reach.calls
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
@@ -39,6 +41,7 @@ class CallService : Service() {
     private var proximity: PowerManager.WakeLock? = null
     private var started = false
     private var withMicrophone = false
+    private var withCamera = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -54,21 +57,25 @@ class CallService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            startInForeground(CallNotifications.build(this, call, name), microphone = call.phase != CallPhase.Incoming)
+            startInForeground(CallNotifications.build(this, call, name), microphone = call.phase != CallPhase.Incoming, camera = call.videoOn)
             observe()
-        } else if (call != null && !call.isEnded && call.phase != CallPhase.Incoming && !withMicrophone) {
-            // Ответили на входящий: теперь нужен микрофон
-            startInForeground(CallNotifications.build(this, call, name), microphone = true)
+        } else if (call != null && !call.isEnded && call.phase != CallPhase.Incoming && (!withMicrophone || call.videoOn != withCamera)) {
+            // Ответили на входящий: теперь нужен микрофон; включили или выключили камеру — тип службы с камерой или без
+            startInForeground(CallNotifications.build(this, call, name), microphone = true, camera = call.videoOn)
         }
         return START_NOT_STICKY
     }
 
-    private fun startInForeground(notification: Notification, microphone: Boolean) {
+    private fun startInForeground(notification: Notification, microphone: Boolean, camera: Boolean = false) {
+        // Камера в фоне (#411) — только с типом camera и выданным разрешением
+        val withCameraType = camera && ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL or
-            (if (microphone) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+            (if (microphone) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0) or
+            (if (withCameraType) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
         try {
             ServiceCompat.startForeground(this, CallNotifications.ID, notification, types)
             withMicrophone = microphone
+            withCamera = camera
         } catch (e: Exception) {
             // Микрофон из фона не дают — остаёмся phoneCall, звук всё равно идёт, пока приложение на экране
             Log.w(TAG, "startForeground microphone=$microphone", e)
@@ -86,8 +93,8 @@ class CallService : Service() {
                         stopSelf()
                         return@collect
                     }
-                    if (call.phase != CallPhase.Incoming && !withMicrophone) {
-                        startInForeground(CallNotifications.build(this@CallService, call, name), microphone = true)
+                    if (call.phase != CallPhase.Incoming && (!withMicrophone || call.videoOn != withCamera)) {
+                        startInForeground(CallNotifications.build(this@CallService, call, name), microphone = true, camera = call.videoOn)
                     } else {
                         manager.notify(CallNotifications.ID, CallNotifications.build(this@CallService, call, name))
                     }
@@ -97,7 +104,7 @@ class CallService : Service() {
     }
 
     private fun updateProximity(call: CallUi) {
-        val earpiece = call.phase != CallPhase.Incoming && (call.route == null || call.route.kind == AudioRoute.Kind.Earpiece)
+        val earpiece = !call.hasVideo && call.phase != CallPhase.Incoming && (call.route == null || call.route.kind == AudioRoute.Kind.Earpiece)
         if (earpiece && proximity == null) {
             val power = getSystemService(PowerManager::class.java)
             if (power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {

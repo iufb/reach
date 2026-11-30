@@ -1,6 +1,7 @@
 package io.github.iufb.reach.calls
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,33 +19,42 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.iufb.reach.R
 
 /**
- * Позвонить пользователю: сначала микрофон (без него tgcalls не запустить), потом звонок и [onStarted] —
- * обычно переход на экран звонка. Общее для профиля, шапки чата и «перезвонить» в истории (#409, #412).
+ * Позвонить пользователю: сначала разрешения — микрофон (без него tgcalls не запустить), для [video] ещё камера, —
+ * потом звонок и [onStarted], обычно переход на экран звонка. Общее для профиля, шапки чата и «перезвонить»
+ * в истории (#409, #412, #411). Камеру не дали — видеозвонок начнётся с выключенной камерой.
  */
 @Composable
-fun rememberStartCall(onStarted: () -> Unit, viewModel: CallViewModel = hiltViewModel()): (userId: Long) -> Unit {
+fun rememberStartCall(onStarted: () -> Unit, video: Boolean = false, viewModel: CallViewModel = hiltViewModel()): (userId: Long) -> Unit {
     val context = LocalContext.current
     val started by rememberUpdatedState(onStarted)
     var pending by rememberSaveable { mutableStateOf<Long?>(null) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val userId = pending
         pending = null
-        if (granted && userId != null) {
-            viewModel.startCall(userId)
-            started()
-        } else if (!granted) {
+        if (userId == null) return@rememberLauncherForActivityResult
+        if (result[Manifest.permission.RECORD_AUDIO] == false || !context.granted(Manifest.permission.RECORD_AUDIO)) {
             Toast.makeText(context, R.string.call_mic_permission, Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
         }
+        val camera = video && context.granted(Manifest.permission.CAMERA)
+        if (video && !camera) Toast.makeText(context, R.string.call_camera_permission, Toast.LENGTH_SHORT).show()
+        viewModel.startCall(userId, video = camera)
+        started()
     }
-    return remember(viewModel, permission) {
+    return remember(viewModel, permissions, video) {
         { userId ->
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                viewModel.startCall(userId)
+            val needed = listOfNotNull(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA.takeIf { video })
+                .filterNot(context::granted)
+            if (needed.isEmpty()) {
+                viewModel.startCall(userId, video)
                 started()
             } else {
                 pending = userId
-                permission.launch(Manifest.permission.RECORD_AUDIO)
+                permissions.launch(needed.toTypedArray())
             }
         }
     }
 }
+
+internal fun Context.granted(permission: String) =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

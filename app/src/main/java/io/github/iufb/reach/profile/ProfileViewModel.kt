@@ -72,6 +72,8 @@ data class Profile(
     val isBlocked: Boolean? = null,
     /** Можно позвонить (`userFullInfo.canBeCalled`, не ты сам) — #409. */
     val canCall: Boolean = false,
+    /** Можно видеозвонок (`userFullInfo.supportsVideoCalls`) — #411. */
+    val canVideoCall: Boolean = false,
     /** Группа или канал: есть экран участников. */
     val canOpenMembers: Boolean = false,
     /** Состоишь в группе / канале: можно выйти. */
@@ -96,6 +98,7 @@ private data class FullInfo(
     val username: String = "",
     val isBlocked: Boolean = false,
     val canBeCalled: Boolean = false,
+    val supportsVideoCalls: Boolean = false,
     val canGetMembers: Boolean = false,
     val canGetStatistics: Boolean = false,
 )
@@ -162,6 +165,7 @@ class ProfileViewModel @Inject constructor(
                 lastName = user.lastName,
                 isBlocked = info.isBlocked.takeIf { me != 0L && user.id != me },
                 canCall = info.canBeCalled && me != 0L && user.id != me,
+                canVideoCall = info.canBeCalled && info.supportsVideoCalls && me != 0L && user.id != me,
             )
             chat != null -> Profile(
                 title = chat.title,
@@ -265,6 +269,7 @@ class ProfileViewModel @Inject constructor(
                         about = info.bio.toRichText(),
                         isBlocked = info.blockList is TdApi.BlockListMain,
                         canBeCalled = info.canBeCalled,
+                        supportsVideoCalls = info.supportsVideoCalls,
                     )
                 }
                 group is GroupRef.Super -> {
