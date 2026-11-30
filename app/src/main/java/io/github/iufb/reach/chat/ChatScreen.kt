@@ -66,6 +66,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -661,6 +666,7 @@ private val MENU_BLUR = 18.dp
  * Шапка чата Telegram iOS: «назад» слева, по центру пилюля с названием и статусом («печатает…»),
  * справа аватар — тап по нему или по пилюле открывает профиль. В треде и топике — их название.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatTopBar(
     chat: Chat?,
@@ -691,7 +697,20 @@ private fun ChatTopBar(
         titlePill = true,
         onTitleClick = if (scopeTitle == null) onOpenProfile else null,
         background = ReachTheme.colors.wallpaperTop,
-        navigation = { BackPill(onBack) },
+        navigation = {
+            // Открыта клавиатура — первое нажатие только закрывает её, как системная «назад» (#448)
+            val imeVisible = WindowInsets.isImeVisible
+            val keyboard = LocalSoftwareKeyboardController.current
+            val focus = LocalFocusManager.current
+            BackPill(onClick = {
+                if (imeVisible) {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                } else {
+                    onBack()
+                }
+            })
+        },
         actions = {
             if (chat?.hasScheduledMessages == true) {
                 PillIconButton(
