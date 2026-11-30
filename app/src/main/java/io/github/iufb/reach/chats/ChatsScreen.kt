@@ -628,7 +628,7 @@ private fun draftPreview(draft: Draft): AnnotatedString {
 @Composable
 private fun previewText(message: LastMessage, chat: Chat): String {
     // Переносы строк в превью не нужны
-    val text = bodySummary(message.content).replace('\n', ' ')
+    val text = bodySummary(message.content, message.isOutgoing).replace('\n', ' ')
     // В канале пишет сам канал — «Вы:» не нужно (#221)
     val own = message.isOutgoing && chat.kind != ChatKind.Channel
     return if (own) stringResource(R.string.chat_preview_you, text) else text

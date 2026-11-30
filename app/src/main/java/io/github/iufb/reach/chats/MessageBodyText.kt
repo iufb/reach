@@ -94,15 +94,15 @@ private const val WEEK = 7 * DAY
 /** Telegram считает месяц за 31 день. */
 private const val MONTH = 31 * DAY
 
-/** Одна строка для превью в списке чатов. */
+/** Одна строка для превью в списке чатов. [isOutgoing] — направление (у звонка: «Отменённый», а не «Пропущенный»). */
 @Composable
-fun bodySummary(body: MessageBody): String = summarize(body) { stringResource(it) }
+fun bodySummary(body: MessageBody, isOutgoing: Boolean? = null): String = summarize(body, isOutgoing) { stringResource(it) }
 
 @PublishedApi
 internal fun joinParts(vararg parts: String): String = parts.filter { it.isNotBlank() }.joinToString(", ")
 
 /** То же превью вне Compose (уведомления): строки берутся через [string]. */
-inline fun summarize(body: MessageBody, string: (Int) -> String): String {
+inline fun summarize(body: MessageBody, isOutgoing: Boolean? = null, string: (Int) -> String): String {
     return when (body) {
         is MessageBody.Text -> body.text.masked()
         is MessageBody.Unsupported -> joinParts(string(body.kind.labelRes()), body.caption.masked())
@@ -124,7 +124,7 @@ inline fun summarize(body: MessageBody, string: (Int) -> String): String {
         )
         is MessageBody.Sticker -> joinParts(body.sticker.emoji, string(ContentKind.Sticker.labelRes()))
         is MessageBody.Service -> string(body.kind.labelRes())
-        is MessageBody.Call -> string(callTitleRes(body, isOutgoing = null))
+        is MessageBody.Call -> string(callTitleRes(body, isOutgoing))
     }
 }
 
