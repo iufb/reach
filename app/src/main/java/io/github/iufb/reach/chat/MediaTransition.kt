@@ -15,6 +15,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * Где на экране миниатюры медиа (#445): просмотр вылетает из миниатюры и при закрытии возвращается в неё,
@@ -31,7 +32,17 @@ internal object MediaTransitions {
     var hidden by mutableStateOf<String?>(null)
 }
 
-internal data class ThumbBounds(val rect: Rect, val corner: Float)
+/**
+ * [clip] — видимая часть экрана, где лежит миниатюра (лента чата между шапкой и полем ввода), px окна.
+ * Полёт обрезается ею, чтобы медиа не рисовалось поверх шапки там, где миниатюра под ней. `null` — весь экран.
+ */
+internal data class ThumbBounds(val rect: Rect, val corner: Float, val clip: Rect? = null)
+
+/**
+ * Видимая область для миниатюр этого экрана (см. [ThumbBounds.clip]); задаёт экран, у которого шапка или
+ * поле ввода лежат поверх ленты. Лямбда: область читается в момент замера миниатюры.
+ */
+internal val LocalMediaViewport = staticCompositionLocalOf<() -> Rect?> { { null } }
 
 /** Ключ медиа для перехода: файл не меняется, пока сообщение на экране. */
 internal val ViewerItem.transitionKey: String
@@ -56,13 +67,14 @@ internal fun photoTransitionKey(photo: io.github.iufb.reach.chats.PhotoInfo): St
  */
 internal fun Modifier.mediaThumb(key: String, corner: Dp = 0.dp): Modifier = composed {
     val cornerPx = with(LocalDensity.current) { corner.toPx() }
+    val viewport = LocalMediaViewport.current
     DisposableEffect(key) {
         onDispose { MediaTransitions.bounds.remove(key) }
     }
     this
         .onGloballyPositioned {
             // Полный прямоугольник, не обрезанный краем списка: иначе пропорции при полёте искажаются
-            MediaTransitions.bounds[key] = ThumbBounds(Rect(it.positionInWindow(), it.size.toSize()), cornerPx)
+            MediaTransitions.bounds[key] = ThumbBounds(Rect(it.positionInWindow(), it.size.toSize()), cornerPx, viewport())
         }
         .graphicsLayer { alpha = if (MediaTransitions.hidden == key) 0f else 1f }
 }
