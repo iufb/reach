@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.io.File
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,9 +25,14 @@ import kotlin.coroutines.resumeWithException
  * - После `AuthorizationStateClosed` (выход из аккаунта) нативный клиент пересоздаётся: старый
  *   больше не принимает запросы, а новый начинает с `WaitTdlibParameters` → экран входа.
  *   Репозитории, которые копят состояние из апдейтов, сбрасывают его, увидев в [updates] `AuthorizationStateClosed`.
+ * - База зашифрована ключом из [DatabaseKey] (#499); незашифрованная база со старых версий
+ *   перешифровывается при первом запуске.
  */
 @Singleton
-class TdClient @Inject constructor(private val config: TdConfig) {
+class TdClient @Inject constructor(
+    private val config: TdConfig,
+    private val databaseKey: DatabaseKey,
+) {
 
     private val _updates = MutableSharedFlow<TdApi.Object>(extraBufferCapacity = UPDATE_BUFFER)
     val updates: SharedFlow<TdApi.Object> = _updates.asSharedFlow()
@@ -90,30 +96,80 @@ class TdClient @Inject constructor(private val config: TdConfig) {
             Log.e(TAG, "api_id / api_hash не заданы — сборка без GitHub Secrets (ADR-0003)")
             return
         }
-        val params = TdApi.SetTdlibParameters(
-            config.useTestDc,
-            config.databaseDirectory,
-            config.filesDirectory,
-            ByteArray(0),
-            true,
-            true,
-            true,
-            false,
-            config.apiId,
-            config.apiHash,
-            Locale.getDefault().language,
-            Build.MODEL,
-            Build.VERSION.RELEASE,
-            config.applicationVersion,
-        )
-        client.send(params) { result ->
-            if (result is TdApi.Error) Log.e(TAG, "setTdlibParameters failed: ${result.code} ${result.message}")
+        val stored = databaseKey.load()
+        // Сначала ключ, которым база вероятнее зашифрована; второй — на случай оборванной миграции
+        val candidates = when {
+            stored == null -> listOf(NO_KEY)
+            stored.applied -> listOf(stored.key, NO_KEY)
+            else -> listOf(NO_KEY, stored.key)
+        }
+        sendTdlibParameters(client, candidates, stored, wiped = false)
+    }
+
+    private fun sendTdlibParameters(client: Client, candidates: List<ByteArray>, stored: DatabaseKey.Stored?, wiped: Boolean) {
+        val key = candidates.first()
+        client.send(tdlibParameters(key)) { result ->
+            when {
+                result !is TdApi.Error -> onDatabaseOpened(client, key, stored)
+                result.code == WRONG_KEY && candidates.size > 1 ->
+                    sendTdlibParameters(client, candidates.drop(1), stored, wiped)
+                result.code == WRONG_KEY && !wiped -> {
+                    // Ключ Keystore потерян: базу не открыть ничем — начинаем с чистой, пользователь войдёт заново
+                    Log.e(TAG, "Ключ базы не подходит, база удалена")
+                    File(config.databaseDirectory).deleteRecursively()
+                    databaseKey.clear()
+                    sendTdlibParameters(client, listOf(NO_KEY), null, wiped = true)
+                }
+                else -> Log.e(TAG, "setTdlibParameters failed: ${result.code} ${result.message}")
+            }
         }
     }
+
+    private fun onDatabaseOpened(client: Client, key: ByteArray, stored: DatabaseKey.Stored?) {
+        if (key.isNotEmpty()) {
+            if (stored?.applied == false) saveKey(key, applied = true)
+            return
+        }
+        // База без шифрования: новая или со старой версии. Ключ сохраняем до смены — если процесс
+        // умрёт посреди неё, при следующем запуске подойдёт один из двух кандидатов
+        val newKey = stored?.key ?: databaseKey.generate()
+        if (!saveKey(newKey, applied = false)) return
+        client.send(TdApi.SetDatabaseEncryptionKey(newKey)) { result ->
+            if (result is TdApi.Error) {
+                Log.e(TAG, "setDatabaseEncryptionKey failed: ${result.code} ${result.message}")
+            } else {
+                saveKey(newKey, applied = true)
+            }
+        }
+    }
+
+    private fun saveKey(key: ByteArray, applied: Boolean): Boolean =
+        runCatching { databaseKey.save(key, applied) }
+            .onFailure { Log.e(TAG, "Не удалось сохранить ключ базы", it) }
+            .isSuccess
+
+    private fun tdlibParameters(key: ByteArray) = TdApi.SetTdlibParameters(
+        config.useTestDc,
+        config.databaseDirectory,
+        config.filesDirectory,
+        key,
+        true,
+        true,
+        true,
+        false,
+        config.apiId,
+        config.apiHash,
+        Locale.getDefault().language,
+        Build.MODEL,
+        Build.VERSION.RELEASE,
+        config.applicationVersion,
+    )
 
     private companion object {
         const val TAG = "TdClient"
         const val UPDATES_TAG = "TdUpdates"
         const val UPDATE_BUFFER = 4096
+        const val WRONG_KEY = 401
+        val NO_KEY = ByteArray(0)
     }
 }
