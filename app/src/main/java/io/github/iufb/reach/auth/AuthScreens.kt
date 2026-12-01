@@ -141,6 +141,7 @@ internal fun PhoneContent(state: PhoneUiState, onPhoneChange: (PhoneInput) -> Un
 
 @Composable
 fun CodeScreen(onChangePhoneNumber: () -> Unit, viewModel: CodeViewModel = hiltViewModel()) {
+    SecureWindow()
     val info by viewModel.codeInfo.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     CodeContent(info, state, viewModel::onCodeChange, viewModel::submit, viewModel::resend, onChangePhoneNumber)
@@ -198,6 +199,7 @@ private fun ResendLink(info: AuthState.WaitCode, onResend: () -> Unit) {
 
 @Composable
 fun PasswordScreen(onChangePhoneNumber: () -> Unit, viewModel: PasswordViewModel = hiltViewModel()) {
+    SecureWindow()
     val hint by viewModel.hint.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     PasswordContent(
