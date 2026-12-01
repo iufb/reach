@@ -40,6 +40,10 @@ class TdClient @Inject constructor(
     @Volatile
     private var client: Client
 
+    /** Ключ, которым TDLib отказался перешифровать базу до входа (401); повторяем на `AuthorizationStateReady`. */
+    @Volatile
+    private var pendingKey: ByteArray? = null
+
     init {
         // Нативный лог TDLib: только ошибки
         Client.execute(TdApi.SetLogVerbosityLevel(1))
@@ -82,6 +86,9 @@ class TdClient @Inject constructor(
         ) {
             sendTdlibParameters()
         }
+        if (update is TdApi.UpdateAuthorizationState && update.authorizationState is TdApi.AuthorizationStateReady) {
+            pendingKey?.let { encrypt(client, it) }
+        }
         if (update is TdApi.UpdateAuthorizationState &&
             update.authorizationState is TdApi.AuthorizationStateClosed
         ) {
@@ -97,6 +104,11 @@ class TdClient @Inject constructor(
             return
         }
         val stored = databaseKey.load()
+        if (stored?.applied != true && File(config.databaseDirectory).list().isNullOrEmpty()) {
+            // Новая база: сразу с ключом (SetDatabaseEncryptionKey до входа TDLib не принимает)
+            openWithNewKey(client, stored?.key, wiped = false)
+            return
+        }
         // Сначала ключ, которым база вероятнее зашифрована; второй — на случай оборванной миграции
         val candidates = when {
             stored == null -> listOf(NO_KEY)
@@ -118,7 +130,7 @@ class TdClient @Inject constructor(
                     Log.e(TAG, "Ключ базы не подходит, база удалена")
                     File(config.databaseDirectory).deleteRecursively()
                     databaseKey.clear()
-                    sendTdlibParameters(client, listOf(NO_KEY), null, wiped = true)
+                    openWithNewKey(client, null, wiped = true)
                 }
                 else -> Log.e(TAG, "setTdlibParameters failed: ${result.code} ${result.message}")
             }
@@ -133,12 +145,30 @@ class TdClient @Inject constructor(
         // База без шифрования: новая или со старой версии. Ключ сохраняем до смены — если процесс
         // умрёт посреди неё, при следующем запуске подойдёт один из двух кандидатов
         val newKey = stored?.key ?: databaseKey.generate()
-        if (!saveKey(newKey, applied = false)) return
-        client.send(TdApi.SetDatabaseEncryptionKey(newKey)) { result ->
-            if (result is TdApi.Error) {
-                Log.e(TAG, "setDatabaseEncryptionKey failed: ${result.code} ${result.message}")
-            } else {
-                saveKey(newKey, applied = true)
+        if (saveKey(newKey, applied = false)) encrypt(client, newKey)
+    }
+
+    private fun openWithNewKey(client: Client, key: ByteArray?, wiped: Boolean) {
+        val newKey = key ?: databaseKey.generate()
+        val stored = DatabaseKey.Stored(newKey, applied = false)
+        // Не сохранить ключ — открываем без него, чтобы не остаться с базой, которую потом не открыть
+        if (saveKey(newKey, applied = false)) {
+            sendTdlibParameters(client, listOf(newKey), stored, wiped)
+        } else {
+            sendTdlibParameters(client, listOf(NO_KEY), null, wiped)
+        }
+    }
+
+    private fun encrypt(client: Client, key: ByteArray) {
+        client.send(TdApi.SetDatabaseEncryptionKey(key)) { result ->
+            when {
+                result !is TdApi.Error -> {
+                    pendingKey = null
+                    saveKey(key, applied = true)
+                }
+                // До входа TDLib ключ не меняет — повторим, когда авторизация завершится
+                result.code == WRONG_KEY -> pendingKey = key
+                else -> Log.e(TAG, "setDatabaseEncryptionKey failed: ${result.code} ${result.message}")
             }
         }
     }
