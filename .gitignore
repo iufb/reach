@@ -15,3 +15,6 @@ captures/
 AppleColorEmoji*.ttf
 SF-Pro*.ttf
 SFNS*.ttf
+.env
+# Локальные ключи (ADR-0003) — только в GitHub Secrets, не в репозитории
+.env
