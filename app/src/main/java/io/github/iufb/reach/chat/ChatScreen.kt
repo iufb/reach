@@ -1,5 +1,8 @@
 package io.github.iufb.reach.chat
 
+import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -526,11 +529,12 @@ private fun ChatContent(
     val emoji = rememberEmojiPanelState()
     val composerShown = composer != null && chat != null && selectionBar == null
     val menuOverlay = remember { MessageMenuOverlayState() }
+    val editFlight = rememberEditFlight().takeIf { rememberAnimationsEnabled() }
     val blurPx = with(density) { MENU_BLUR.toPx() }
     // Под шапкой и полем ввода почти всегда что-то анимируется (стикеры, эмодзи, GIF): живое
     // размытие — только на мощных устройствах (#304)
     GlassScope(liveBlur = rememberLiveBlurForAnimatedContent()) {
-        CompositionLocalProvider(LocalContentColor provides colors.label, LocalMessageMenuOverlay provides menuOverlay) {
+        CompositionLocalProvider(LocalContentColor provides colors.label, LocalMessageMenuOverlay provides menuOverlay, LocalEditFlight provides editFlight) {
         Box(Modifier.fillMaxSize()) {
         // Лента с шапкой и полем — сверху, под ними клавиатура / панель эмодзи / полоса навигации
         // одним блоком (ChatBottomArea): при их переключении область ленты не меняет размер
@@ -607,6 +611,7 @@ private fun ChatContent(
             },
         )
         }
+        editFlight?.let { EditFlightOverlay(it) }
         MessageMenuOverlay(menuOverlay, interactions.menu, interactions)
         }
         }
@@ -1230,6 +1235,17 @@ private fun MessageBubble(
     // Стикер рисуется без пузыря: прозрачный фон, время — на плашке
     val bare = album.size <= 1 && message.content.isBare()
     val bubbleShape = BubbleShape(outgoing, tail)
+    val swipe = rememberMessageSwipe()
+    val flight = LocalEditFlight.current
+    // Содержимое пузыря: отсюда текст улетает в поле ввода при правке свайпом (#496)
+    val content = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val edit = interactions.editAction(message)?.let { action ->
+        {
+            val body = message.content
+            if (flight != null && body is MessageBody.Text && !bare) flight.launch(body.text.text, content[0])
+            action()
+        }
+    }
     // Эффекты реакций и эмодзи выходят за пузырь — рисуем элемент поверх соседей
     val hasEffect = interactions.reactionEffect?.first == message.id || interactions.emojiEffects.any { it.messageId == message.id }
     CompositionLocalProvider(LocalBubbleStyle provides colors.bubbleStyle(outgoing)) {
@@ -1238,7 +1254,7 @@ private fun MessageBubble(
             .zIndex(if (hasEffect) 1f else 0f)
             .fillMaxWidth()
             .selectionHighlight(message, interactions, highlight = false)
-            .swipeActions(interactions.replyAction(message), interactions.editAction(message)) { interactions.canEdit(message) }
+            .swipeActions(swipe, interactions.replyAction(message), edit) { interactions.canEdit(message) }
             .padding(start = 6.dp, end = 6.dp, top = if (groupStart) SERIES_GAP else 0.dp),
         // В режиме выбора кружок слева, а исходящие остаются у правого края
         horizontalArrangement = when {
@@ -1260,7 +1276,15 @@ private fun MessageBubble(
                 modifier = Modifier
                     .widthIn(max = 320.dp)
                     .menuAnchor(message)
-                    .then(if (bare) Modifier else Modifier.clip(bubbleShape))
+                    .then(
+                        if (bare) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .swipeGhost(swipe, bubbleShape, if (outgoing) colors.bubbleOutgoingMeta else colors.bubbleIncomingMeta)
+                                .clip(bubbleShape)
+                        },
+                    )
                     .background(
                         when {
                             bare -> Color.Transparent
@@ -1277,7 +1301,8 @@ private fun MessageBubble(
                         end = if (bare) (if (outgoing) 10.dp + TailWidth - BARE_META_INSET else 0.dp) else if (outgoing) 10.dp + TailWidth else 10.dp,
                         top = if (bare) 2.dp else 6.dp,
                         bottom = if (bare) 2.dp else 5.dp,
-                    ),
+                    )
+                    .onPlaced { content[0] = it },
             ) {
                 if (sender != null) {
                     Text(
@@ -1430,12 +1455,13 @@ private fun ChannelPost(
 ) {
     val colors = ReachTheme.colors
     val selecting = interactions.selection.isNotEmpty()
+    val swipe = rememberMessageSwipe()
     CompositionLocalProvider(LocalBubbleStyle provides colors.bubbleStyle(outgoing = false)) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .selectionHighlight(message, interactions, highlight = false)
-            .swipeActions(interactions.replyAction(message), interactions.editAction(message)) { interactions.canEdit(message) }
+            .swipeActions(swipe, interactions.replyAction(message), interactions.editAction(message)) { interactions.canEdit(message) }
             .padding(start = 6.dp, end = 6.dp, top = SERIES_GAP),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -1452,6 +1478,7 @@ private fun ChannelPost(
                 .weight(1f, fill = false)
                 .widthIn(max = CHANNEL_POST_MAX)
                 .menuAnchor(message)
+                .swipeGhost(swipe, BubbleShape(outgoing = false, tail = true), colors.bubbleIncomingMeta)
                 .clip(BubbleShape(outgoing = false, tail = true))
                 .background(colors.bubbleIncoming)
                 .messageLongPress(message, interactions)

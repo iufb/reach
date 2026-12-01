@@ -1,6 +1,14 @@
 package io.github.iufb.reach.chat
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.animation.core.animate
 import androidx.compose.runtime.rememberUpdatedState
 import io.github.iufb.reach.ui.theme.ReachMotion
@@ -170,6 +178,43 @@ private fun QuoteStrip(name: String, text: String, modifier: Modifier = Modifier
     }
 }
 /**
+ * Сдвиг пузыря жестом [swipeActions]. Отдельный объект, чтобы сдвиг читали и другие слои: контур
+ * на исходном месте ([swipeGhost], #496). Всё читается только в отрисовке, без рекомпозиций.
+ */
+@Stable
+internal class MessageSwipe {
+    internal val drag = mutableFloatStateOf(0f)
+    internal val release = mutableFloatStateOf(0f)
+    internal val kick = Animatable(0f)
+    internal var threshold = 1f
+    internal var dragging = false
+    /** −1 — за порогом ответа, 1 — за порогом правки, 0 — ни там ни там. */
+    internal var armed = 0
+    /** Ответ canEdit для текущего жеста; `null` — ещё не пришёл. */
+    internal var editAllowed: Boolean? = null
+    internal var settle: Job? = null
+
+    /** Текущий сдвиг пузыря в px. */
+    val offset: Float get() = rubber(drag.floatValue) + kick.value + release.floatValue
+
+    /** 0…1 — насколько пузырь сдвинут относительно порога. */
+    val progress: Float get() = (abs(offset) / threshold).coerceIn(0f, 1f)
+
+    internal fun rubber(value: Float): Float {
+        val over = abs(value) - threshold
+        return if (over <= 0f) value else sign(value) * (threshold + over * RUBBER)
+    }
+
+    internal fun unrubber(value: Float): Float {
+        val over = abs(value) - threshold
+        return if (over <= 0f) value else sign(value) * (threshold + over / RUBBER)
+    }
+}
+
+@Composable
+internal fun rememberMessageSwipe(): MessageSwipe = remember { MessageSwipe() }
+
+/**
  * Свайп сообщения: влево — ответ ([onReply]), вправо — правка ([onEdit]); `null` выключает направление (#494).
  *
  * Права на правку знает только сервер: [canEdit] спрашивается в начале каждого жеста (локальный запрос
@@ -178,51 +223,40 @@ private fun QuoteStrip(name: String, text: String, modifier: Modifier = Modifier
  * На пороге — вибрация и «щелчок» пузыря вперёд ([ReachMotion.fastSpatial]), дальше резина; назад за порог —
  * обратный щелчок без вибрации, действие отменено. Действие — при отпускании за порогом.
  *
- * Палец ([drag]) и возврат после отпускания ([release]) — разные состояния: дельта, пришедшая после
+ * Палец (`drag`) и возврат после отпускания (`release`) — разные состояния: дельта, пришедшая после
  * отпускания, игнорируется и не может перебить возврат на место (#424).
  */
 @Composable
 internal fun Modifier.swipeActions(
+    swipe: MessageSwipe,
     onReply: (() -> Unit)?,
     onEdit: (() -> Unit)?,
     canEdit: suspend () -> Boolean,
 ): Modifier {
     if (onReply == null && onEdit == null) return this
-    val drag = remember { mutableFloatStateOf(0f) }
-    val release = remember { mutableFloatStateOf(0f) }
-    val kick = remember { Animatable(0f) }
-    val state = remember { SwipeState() }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val threshold = with(density) { SWIPE_THRESHOLD.toPx() }
+    swipe.threshold = with(density) { SWIPE_THRESHOLD.toPx() }
     val kickPx = with(density) { SWIPE_KICK.toPx() }
     val reply by rememberUpdatedState(onReply)
     val edit by rememberUpdatedState(onEdit)
     val checkEdit by rememberUpdatedState(canEdit)
 
-    fun rubber(value: Float): Float {
-        val over = abs(value) - threshold
-        return if (over <= 0f) value else sign(value) * (threshold + over * RUBBER)
-    }
-    fun unrubber(value: Float): Float {
-        val over = abs(value) - threshold
-        return if (over <= 0f) value else sign(value) * (threshold + over / RUBBER)
-    }
     fun arm(side: Int) {
-        if (side == state.armed) return
+        if (side == swipe.armed) return
         if (side != 0) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-        state.armed = side
-        scope.launch { kick.animateTo(side * kickPx, ReachMotion.fastSpatial()) }
+        swipe.armed = side
+        scope.launch { swipe.kick.animateTo(side * kickPx, ReachMotion.fastSpatial()) }
     }
     fun move(value: Float) {
-        val max = if (edit != null && state.editAllowed != false) threshold * MAX_PULL else 0f
-        val min = if (reply != null) -threshold * MAX_PULL else 0f
-        drag.floatValue = value.coerceIn(min, max)
+        val max = if (edit != null && swipe.editAllowed != false) swipe.threshold * MAX_PULL else 0f
+        val min = if (reply != null) -swipe.threshold * MAX_PULL else 0f
+        swipe.drag.floatValue = value.coerceIn(min, max)
         arm(
             when {
-                drag.floatValue <= -threshold -> -1
-                drag.floatValue >= threshold -> 1
+                swipe.drag.floatValue <= -swipe.threshold -> -1
+                swipe.drag.floatValue >= swipe.threshold -> 1
                 else -> 0
             },
         )
@@ -232,53 +266,61 @@ internal fun Modifier.swipeActions(
         .draggable(
             orientation = Orientation.Horizontal,
             state = rememberDraggableState { delta ->
-                if (state.dragging) move(drag.floatValue + delta)
+                if (swipe.dragging) move(swipe.drag.floatValue + delta)
             },
             onDragStarted = {
-                state.settle?.cancel()
-                state.dragging = true
+                swipe.settle?.cancel()
+                swipe.dragging = true
                 // Подхватываем пузырь с того места, куда он успел вернуться
-                drag.floatValue = unrubber(release.floatValue)
-                release.floatValue = 0f
-                state.editAllowed = null
+                swipe.drag.floatValue = swipe.unrubber(swipe.release.floatValue)
+                swipe.release.floatValue = 0f
+                swipe.editAllowed = null
                 if (edit != null) {
                     scope.launch {
                         val allowed = runCatching { checkEdit() }.getOrDefault(false)
-                        state.editAllowed = allowed
-                        if (!allowed && state.dragging) move(drag.floatValue)
+                        swipe.editAllowed = allowed
+                        if (!allowed && swipe.dragging) move(swipe.drag.floatValue)
                     }
                 }
             },
             onDragStopped = {
-                state.dragging = false
-                when (state.armed) {
+                swipe.dragging = false
+                when (swipe.armed) {
                     -1 -> reply?.invoke()
-                    1 -> if (state.editAllowed == true) edit?.invoke()
+                    1 -> if (swipe.editAllowed == true) edit?.invoke()
                 }
-                state.armed = 0
-                release.floatValue = rubber(drag.floatValue)
-                drag.floatValue = 0f
+                swipe.armed = 0
+                swipe.release.floatValue = swipe.rubber(swipe.drag.floatValue)
+                swipe.drag.floatValue = 0f
                 // В своём скоупе: возврат доигрывает, даже если жест или узел draggable перезапустились
-                state.settle?.cancel()
-                state.settle = scope.launch {
-                    launch { kick.animateTo(0f, ReachMotion.fastSpatial()) }
-                    animate(release.floatValue, 0f, animationSpec = ReachMotion.defaultSpatial()) { value, _ ->
-                        release.floatValue = value
+                swipe.settle?.cancel()
+                swipe.settle = scope.launch {
+                    launch { swipe.kick.animateTo(0f, ReachMotion.fastSpatial()) }
+                    animate(swipe.release.floatValue, 0f, animationSpec = ReachMotion.defaultSpatial()) { value, _ ->
+                        swipe.release.floatValue = value
                     }
                 }
             },
         )
-        .offset { IntOffset((rubber(drag.floatValue) + kick.value + release.floatValue).roundToInt(), 0) }
+        .offset { IntOffset(swipe.offset.roundToInt(), 0) }
 }
 
-/** Состояние жеста, которое не рисуется: читается и пишется только в обработчиках. */
-private class SwipeState {
-    var dragging = false
-    /** −1 — за порогом ответа, 1 — за порогом правки, 0 — ни там ни там. */
-    var armed = 0
-    /** Ответ [swipeActions] canEdit для текущего жеста; `null` — ещё не пришёл. */
-    var editAllowed: Boolean? = null
-    var settle: Job? = null
+/**
+ * Пунктирный контур пузыря на его исходном месте, пока пузырь сдвинут свайпом (#496). Ставится на узел
+ * размером с пузырь внутри сдвигаемого ряда: рисует со смещением назад на [MessageSwipe.offset].
+ */
+internal fun Modifier.swipeGhost(swipe: MessageSwipe, shape: Shape, color: Color): Modifier = drawBehind {
+    val alpha = swipe.progress * GHOST_ALPHA
+    if (alpha <= 0f) return@drawBehind
+    val stroke = GHOST_STROKE.toPx()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    translate(left = -swipe.offset) {
+        drawOutline(
+            outline,
+            color.copy(alpha = color.alpha * alpha),
+            style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(stroke * 3f, stroke * 2.5f))),
+        )
+    }
 }
 
 private val SWIPE_THRESHOLD = 64.dp
@@ -288,3 +330,5 @@ private val SWIPE_KICK = 8.dp
 private const val RUBBER = 0.35f
 /** Сколько порогов палец может пройти (пузырь — порог плюс резина). */
 private const val MAX_PULL = 3f
+private const val GHOST_ALPHA = 0.7f
+private val GHOST_STROKE = 1.5.dp

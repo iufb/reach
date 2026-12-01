@@ -1,5 +1,7 @@
 package io.github.iufb.reach.chat
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -199,6 +201,7 @@ private fun mentionToken(field: TextFieldValue): MentionToken? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, emoji: EmojiPanelState) {
+    val editFlight = LocalEditFlight.current
     // Поле держит своё TextFieldValue (выделение, composing-регион клавиатуры), текст сверяется с моделью
     val keyboard = LocalSoftwareKeyboardController.current
     var field by remember { mutableStateOf(TextFieldValue(state.draft.text, TextRange(state.draft.text.length))) }
@@ -351,8 +354,12 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     modifier = Modifier
                                         .weight(1f)
                                         .focusRequester(focusRequester)
-                                        .padding(start = 16.dp, end = 4.dp, top = FIELD_TEXT_PADDING, bottom = FIELD_TEXT_PADDING),
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.label),
+                                        .padding(start = 16.dp, end = 4.dp, top = FIELD_TEXT_PADDING, bottom = FIELD_TEXT_PADDING)
+                                        .onPlaced { editFlight?.field = it },
+                                    // Пока текст летит из пузыря (#496), свой текст поля спрятан
+                                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                        color = if (editFlight?.hidesField == true) Color.Transparent else colors.label,
+                                    ),
                                     cursorBrush = SolidColor(colors.accent),
                                     maxLines = 6,
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
