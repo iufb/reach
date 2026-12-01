@@ -13,3 +13,11 @@
 # Читаемые стектрейсы: номера строк сохраняем, mapping.txt кладём рядом с релизом.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Release без отладочных логов (#501): Log.v/d/i вырезаются вместе с аргументами.
+# Предупреждения и ошибки остаются — по ним разбираем падения у пользователей.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

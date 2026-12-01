@@ -153,7 +153,7 @@ internal val LocalMentionHandler = staticCompositionLocalOf<MentionHandler?> { n
 /** Ссылка, которую нечем открыть (кривой адрес, нет приложения), не должна ронять экран. */
 private class SafeUriHandler(private val delegate: UriHandler) : UriHandler {
     override fun openUri(uri: String) {
-        runCatching { delegate.openUri(uri) }.onFailure { Log.w("RichTextView", "can't open $uri", it) }
+        runCatching { delegate.openUri(uri) }.onFailure { Log.w("RichTextView", "can't open link", it) }
     }
 }
 
