@@ -1190,6 +1190,9 @@ class ChatViewModel @Inject constructor(
             .getOrDefault(AvailableReactions.None)
     }
 
+    /** Можно ли править [message] (свайп вправо, #494): те же права, что у «Изменить» в меню. */
+    suspend fun canEdit(message: Message): Boolean = loadActions(message).canEdit
+
     private suspend fun loadActions(message: Message): MessageActions {
         val properties = runCatching { td.send(TdApi.GetMessageProperties(chatId, message.id)) }
             .onFailure { Log.w(TAG, "getMessageProperties failed", it) }

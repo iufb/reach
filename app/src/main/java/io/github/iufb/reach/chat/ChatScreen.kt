@@ -431,6 +431,7 @@ fun ChatScreen(
                 onDoubleTap = viewModel::reactDefault,
                 onReply = if (canWrite) viewModel::startReply else null,
                 onEdit = viewModel::startEdit,
+                canEdit = viewModel::canEdit,
                 onDelete = viewModel::requestDelete,
                 onForward = { message ->
                     viewModel.closeMenu()
@@ -841,6 +842,8 @@ internal class MessageInteractions(
     val onOpenComments: ((Message) -> Unit)? = null,
     /** Аватарки комментаторов. */
     val senders: Map<Sender, SenderInfo> = emptyMap(),
+    /** Права сервера на правку (свайп вправо, #494). */
+    val canEdit: suspend (Message) -> Boolean = { false },
 ) {
     /** Меню, если оно открыто именно для [message]. */
     fun menuFor(message: Message): MessageMenu? = menu?.takeIf { it.message.id == message.id }
@@ -850,6 +853,13 @@ internal class MessageInteractions(
         if (selection.isNotEmpty()) return null
         val reply = onReply ?: return null
         return if (message.sendingState == null) ({ reply(message) }) else null
+    }
+
+    /** Правка свайпом вправо: своё отправленное сообщение с текстом или подписью; права проверит [canEdit]. */
+    fun editAction(message: Message): (() -> Unit)? {
+        if (selection.isNotEmpty() || !message.isOutgoing || message.sendingState != null) return null
+        if (message.content.editableText() == null) return null
+        return { onEdit(message) }
     }
 }
 
@@ -1228,7 +1238,7 @@ private fun MessageBubble(
             .zIndex(if (hasEffect) 1f else 0f)
             .fillMaxWidth()
             .selectionHighlight(message, interactions, highlight = false)
-            .swipeToReply(interactions.replyAction(message))
+            .swipeActions(interactions.replyAction(message), interactions.editAction(message)) { interactions.canEdit(message) }
             .padding(start = 6.dp, end = 6.dp, top = if (groupStart) SERIES_GAP else 0.dp),
         // В режиме выбора кружок слева, а исходящие остаются у правого края
         horizontalArrangement = when {
@@ -1425,7 +1435,7 @@ private fun ChannelPost(
         modifier = Modifier
             .fillMaxWidth()
             .selectionHighlight(message, interactions, highlight = false)
-            .swipeToReply(interactions.replyAction(message))
+            .swipeActions(interactions.replyAction(message), interactions.editAction(message)) { interactions.canEdit(message) }
             .padding(start = 6.dp, end = 6.dp, top = SERIES_GAP),
         verticalAlignment = Alignment.Bottom,
     ) {
