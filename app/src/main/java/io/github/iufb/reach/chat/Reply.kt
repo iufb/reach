@@ -1,6 +1,11 @@
 package io.github.iufb.reach.chat
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
+import androidx.compose.runtime.rememberUpdatedState
+import io.github.iufb.reach.ui.theme.ReachMotion
+import kotlin.math.abs
+import kotlin.math.sign
 import androidx.compose.foundation.background
 import io.github.iufb.reach.ui.theme.ReachTheme
 import androidx.compose.ui.semantics.semantics
@@ -29,9 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Job
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -166,37 +169,122 @@ private fun QuoteStrip(name: String, text: String, modifier: Modifier = Modifier
         }
     }
 }
-
 /**
- * Свайп сообщения влево начинает ответ; [onReply] `null` — свайп выключен.
- * Смещение пишется синхронно в каждой дельте: поздняя дельта не может перебить возврат на место (#424).
+ * Свайп сообщения: влево — ответ ([onReply]), вправо — правка ([onEdit]); `null` выключает направление (#494).
+ *
+ * Права на правку знает только сервер: [canEdit] спрашивается в начале каждого жеста (локальный запрос
+ * TDLib, ответ за кадр-два). Если править нельзя, вправо пузырь не идёт.
+ *
+ * На пороге — вибрация и «щелчок» пузыря вперёд ([ReachMotion.fastSpatial]), дальше резина; назад за порог —
+ * обратный щелчок без вибрации, действие отменено. Действие — при отпускании за порогом.
+ *
+ * Палец ([drag]) и возврат после отпускания ([release]) — разные состояния: дельта, пришедшая после
+ * отпускания, игнорируется и не может перебить возврат на место (#424).
  */
 @Composable
-internal fun Modifier.swipeToReply(onReply: (() -> Unit)?): Modifier {
-    if (onReply == null) return this
-    val offset = remember { mutableFloatStateOf(0f) }
-    var settle by remember { mutableStateOf<Job?>(null) }
+internal fun Modifier.swipeActions(
+    onReply: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    canEdit: suspend () -> Boolean,
+): Modifier {
+    if (onReply == null && onEdit == null) return this
+    val drag = remember { mutableFloatStateOf(0f) }
+    val release = remember { mutableFloatStateOf(0f) }
+    val kick = remember { Animatable(0f) }
+    val state = remember { SwipeState() }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
+    val density = LocalDensity.current
+    val threshold = with(density) { SWIPE_THRESHOLD.toPx() }
+    val kickPx = with(density) { SWIPE_KICK.toPx() }
+    val reply by rememberUpdatedState(onReply)
+    val edit by rememberUpdatedState(onEdit)
+    val checkEdit by rememberUpdatedState(canEdit)
+
+    fun rubber(value: Float): Float {
+        val over = abs(value) - threshold
+        return if (over <= 0f) value else sign(value) * (threshold + over * RUBBER)
+    }
+    fun unrubber(value: Float): Float {
+        val over = abs(value) - threshold
+        return if (over <= 0f) value else sign(value) * (threshold + over / RUBBER)
+    }
+    fun arm(side: Int) {
+        if (side == state.armed) return
+        if (side != 0) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        state.armed = side
+        scope.launch { kick.animateTo(side * kickPx, ReachMotion.fastSpatial()) }
+    }
+    fun move(value: Float) {
+        val max = if (edit != null && state.editAllowed != false) threshold * MAX_PULL else 0f
+        val min = if (reply != null) -threshold * MAX_PULL else 0f
+        drag.floatValue = value.coerceIn(min, max)
+        arm(
+            when {
+                drag.floatValue <= -threshold -> -1
+                drag.floatValue >= threshold -> 1
+                else -> 0
+            },
+        )
+    }
+
     return this
         .draggable(
             orientation = Orientation.Horizontal,
             state = rememberDraggableState { delta ->
-                offset.floatValue = (offset.floatValue + delta).coerceIn(-threshold * 1.5f, 0f)
+                if (state.dragging) move(drag.floatValue + delta)
             },
-            onDragStarted = { settle?.cancel() },
-            onDragStopped = {
-                if (offset.floatValue <= -threshold) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onReply()
+            onDragStarted = {
+                state.settle?.cancel()
+                state.dragging = true
+                // Подхватываем пузырь с того места, куда он успел вернуться
+                drag.floatValue = unrubber(release.floatValue)
+                release.floatValue = 0f
+                state.editAllowed = null
+                if (edit != null) {
+                    scope.launch {
+                        val allowed = runCatching { checkEdit() }.getOrDefault(false)
+                        state.editAllowed = allowed
+                        if (!allowed && state.dragging) move(drag.floatValue)
+                    }
                 }
+            },
+            onDragStopped = {
+                state.dragging = false
+                when (state.armed) {
+                    -1 -> reply?.invoke()
+                    1 -> if (state.editAllowed == true) edit?.invoke()
+                }
+                state.armed = 0
+                release.floatValue = rubber(drag.floatValue)
+                drag.floatValue = 0f
                 // В своём скоупе: возврат доигрывает, даже если жест или узел draggable перезапустились
-                settle?.cancel()
-                settle = scope.launch { animate(offset.floatValue, 0f) { value, _ -> offset.floatValue = value } }
+                state.settle?.cancel()
+                state.settle = scope.launch {
+                    launch { kick.animateTo(0f, ReachMotion.fastSpatial()) }
+                    animate(release.floatValue, 0f, animationSpec = ReachMotion.defaultSpatial()) { value, _ ->
+                        release.floatValue = value
+                    }
+                }
             },
         )
-        .offset { IntOffset(offset.floatValue.roundToInt(), 0) }
+        .offset { IntOffset((rubber(drag.floatValue) + kick.value + release.floatValue).roundToInt(), 0) }
+}
+
+/** Состояние жеста, которое не рисуется: читается и пишется только в обработчиках. */
+private class SwipeState {
+    var dragging = false
+    /** −1 — за порогом ответа, 1 — за порогом правки, 0 — ни там ни там. */
+    var armed = 0
+    /** Ответ [swipeActions] canEdit для текущего жеста; `null` — ещё не пришёл. */
+    var editAllowed: Boolean? = null
+    var settle: Job? = null
 }
 
 private val SWIPE_THRESHOLD = 64.dp
+/** На сколько пузырь «щёлкает» вперёд на пороге. */
+private val SWIPE_KICK = 8.dp
+/** Палец дальше порога двигает пузырь с этим коэффициентом. */
+private const val RUBBER = 0.35f
+/** Сколько порогов палец может пройти (пузырь — порог плюс резина). */
+private const val MAX_PULL = 3f
