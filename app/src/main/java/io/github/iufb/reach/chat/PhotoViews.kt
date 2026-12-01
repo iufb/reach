@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -347,7 +350,9 @@ private fun ViewerTopBar(item: ViewerItem?, counter: String?, onClose: () -> Uni
                 )
             }
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            // Высота — по кнопкам: сообщение ниже не должно растягивать шапку и сдвигать их
+            .height(PillHeight),
     ) {
         ViewerButton(R.drawable.ic_close, stringResource(R.string.back), enabled, Modifier.align(Alignment.CenterStart), onClick = onClose)
         if (counter != null) {
@@ -380,7 +385,8 @@ private fun ViewerTopBar(item: ViewerItem?, counter: String?, onClose: () -> Uni
                 it,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = PillHeight + 16.dp)
+                    .wrapContentHeight(unbounded = true)
+                    .offset(y = PillHeight + 16.dp)
                     .clip(RoundedCornerShape(percent = 50))
                     .background(VIEWER_PILL)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
