@@ -96,6 +96,31 @@ private fun pictographTail(text: String, cp: Int, after: Int, joined: Boolean = 
 }
 
 /**
+ * Текст для показа, чтобы эмодзи рисовались выбранным emoji-шрифтом. iOS ставит VS16 (U+FE0F) и после
+ * эмодзи, которые и так цветные (🤣, 😂). У такой пары нет записи в таблице вариантов своего шрифта
+ * (Apple Color Emoji из файла), и Android берёт для неё системный emoji-шрифт — эмодзи выходят
+ * стандартными. Лишний VS16 заменяем невидимым word joiner (U+2060): длина текста та же, смещения
+ * участков форматирования не сдвигаются. VS16 после символов, которым он нужен (❤, ☺, цифры
+ * keycap), и перед ZWJ (часть последовательности) остаётся.
+ */
+fun String.withoutRedundantVs16(): String {
+    if (indexOf(VS16.toChar()) < 0) return this
+    val out = StringBuilder(this)
+    var i = 0
+    while (i < length) {
+        val cp = codePointAt(i)
+        val next = i + Character.charCount(cp)
+        if (next < length && this[next].code == VS16 && hasEmojiPresentation(cp) &&
+            (next + 1 >= length || this[next + 1].code != ZWJ)
+        ) {
+            out.setCharAt(next, WORD_JOINER)
+        }
+        i = next
+    }
+    return out.toString()
+}
+
+/**
  * Невидимые служебные символы между эмодзи (#532): zero-width space, word joiner, метки направления
  * текста, BOM (категория Cf) и отдельный селектор варианта. Клиенты Telegram (iOS) их не считают —
  * «🤣\u200B🤣🤣» у них крупные эмодзи, и у нас тоже. ZWJ внутри последовательности сюда не попадает:
@@ -126,6 +151,7 @@ private fun hasEmojiPresentation(cp: Int): Boolean =
     if (cp >= 0x1F000) cp !in TEXT_DEFAULT_SMP else EMOJI_PRESENTATION_BMP.any { cp in it }
 
 private const val NBSP = 0x00A0
+private const val WORD_JOINER = '\u2060'
 private const val ZWJ = 0x200D
 private const val VS15 = 0xFE0E
 private const val VS16 = 0xFE0F

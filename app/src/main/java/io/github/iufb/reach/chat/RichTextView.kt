@@ -56,6 +56,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import io.github.iufb.reach.media.CustomEmojiView
 import io.github.iufb.reach.chats.RichText
 import io.github.iufb.reach.chats.SpanKind
+import io.github.iufb.reach.chats.withoutRedundantVs16
 import io.github.iufb.reach.ui.theme.LocalMonospace
 import androidx.compose.ui.unit.TextUnit
 
@@ -286,6 +287,8 @@ internal fun RichText.toAnnotatedString(
     val hidden = if (spoilers is Spoilers.Hidden) spans.filter { it.kind == SpanKind.Spoiler } else emptyList()
     // Ссылка внутри скрытого не должна открываться случайным тапом
     fun isHidden(start: Int, end: Int) = hidden.any { it.start < end && start < it.end }
+    // Эмодзи — выбранным шрифтом, без лишних VS16 от iOS; длина та же, смещения участков не сдвигаются
+    val text = text.withoutRedundantVs16()
     // Кастомные эмодзи — вставки поверх своего запасного символа: длина текста и смещения те же
     var pos = 0
     if (inlineEmoji) {
