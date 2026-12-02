@@ -180,7 +180,6 @@ fun ChatScreen(
     onOpenMessage: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
-    val canCall by viewModel.canCall.collectAsStateWithLifecycle()
     val startCall = rememberStartCall(onStarted = onOpenCall)
     val startVideoCall = rememberStartCall(onStarted = onOpenCall, video = true)
     // Перезвонить тем же видом звонка: на видеозвонок — видео (#411)
@@ -338,7 +337,6 @@ fun ChatScreen(
             header = header,
             onOpenProfile = { chat?.let { onOpenProfile(it.id) } },
             onOpenScheduled = { chat?.let { onOpenScheduled(it.id) } },
-            onCall = if (canCall) ({ callBack(false) }) else null,
             scopeTitle = when (viewModel.scope) {
                 ChatScope.Whole -> null
                 is ChatScope.Thread -> stringResource(R.string.comments_title)
@@ -494,7 +492,6 @@ private fun ChatContent(
     /** Значок отложенных в шапке, пока они есть. */
     onOpenScheduled: () -> Unit = {},
     /** Трубка в шапке личного чата; `null` — звонить нельзя. */
-    onCall: (() -> Unit)? = null,
     /** Тред или топик: заголовок вместо названия чата; `null` — открыт весь чат. */
     scopeTitle: String? = null,
     /** Пост, к которому комментарии: над самым старым комментарием. */
@@ -584,7 +581,7 @@ private fun ChatContent(
                     // Режим выбора — своя шапка поверх ленты
                     SelectionTopBar(selectionBar)
                 } else {
-                    ChatTopBar(chat, header, senders, scopeTitle, onBack, onOpenProfile, onOpenScheduled, onCall)
+                    ChatTopBar(chat, header, senders, scopeTitle, onBack, onOpenProfile, onOpenScheduled)
                 }
                 if (pinned != null) PinnedBar(pinned, onPinnedClick)
                 NowPlayingBar(onNowPlayingClick)
@@ -707,7 +704,6 @@ private fun ChatTopBar(
     onBack: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenScheduled: () -> Unit,
-    onCall: (() -> Unit)?,
 ) {
     val title = when {
         chat == null -> null
@@ -748,15 +744,6 @@ private fun ChatTopBar(
                     painterResource(R.drawable.ic_schedule),
                     stringResource(R.string.scheduled_title),
                     onOpenScheduled,
-                    tint = ReachTheme.colors.accent,
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            if (onCall != null && scopeTitle == null) {
-                PillIconButton(
-                    painterResource(R.drawable.ic_call),
-                    stringResource(R.string.profile_action_call),
-                    onCall,
                     tint = ReachTheme.colors.accent,
                 )
                 Spacer(Modifier.width(8.dp))

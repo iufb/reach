@@ -89,7 +89,7 @@ fun ReachTopBar(
                 .align(Alignment.Center)
                 .graphicsLayer { alpha = titleAlpha() }
                 .widthIn(max = 240.dp)
-                .then(if (titlePill) Modifier.glass(RoundedCornerShape(percent = 50)) else Modifier)
+                .then(if (titlePill) Modifier.glass(RoundedCornerShape(percent = 50), tintAlpha = GLASS_TINT_DENSE) else Modifier)
                 .then(if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier)
                 // Пилюля плавно меняет ширину, когда статус сменяется на «печатает…» и обратно (#413):
                 // стекло снаружи, поэтому рисуется по текущей, а не по конечной ширине

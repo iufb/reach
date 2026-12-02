@@ -46,7 +46,7 @@ fun PillIconButton(
     Box(
         modifier
             .size(PillHeight)
-            .glass(CircleShape)
+            .glass(CircleShape, tintAlpha = GLASS_TINT_DENSE)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -68,7 +68,7 @@ fun PillTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
         modifier
             .height(PillHeight)
             .defaultMinSize(minWidth = PillHeight)
-            .glass(Pill)
+            .glass(Pill, tintAlpha = GLASS_TINT_DENSE)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -86,7 +86,7 @@ fun PillTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
 @Composable
 fun PillGroup(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
-        modifier.height(PillHeight).glass(Pill).padding(horizontal = 4.dp),
+        modifier.height(PillHeight).glass(Pill, tintAlpha = GLASS_TINT_DENSE).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         content = content,

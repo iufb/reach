@@ -88,16 +88,22 @@ fun Modifier.glassSource(): Modifier {
  * у шапки и tab bar во всю ширину тени нет.
  */
 @Composable
-fun Modifier.glass(shape: Shape, elevated: Boolean = true, tint: Color = ReachTheme.colors.bar): Modifier {
+fun Modifier.glass(
+    shape: Shape,
+    elevated: Boolean = true,
+    tint: Color = ReachTheme.colors.bar,
+    /** Сколько подкраски поверх размытия; [GLASS_TINT_DENSE] — где поверх текст, а под ним любое медиа. */
+    tintAlpha: Float = GLASS_TINT_ALPHA,
+): Modifier {
     val colors = ReachTheme.colors
     val state = LocalGlass.current
     val base = if (elevated) shadow(GLASS_ELEVATION, shape, clip = false, ambientColor = SHADOW, spotColor = SHADOW) else this
     if (state == null) return base.clip(shape).background(tint, shape)
-    val style = remember(colors, tint) {
+    val style = remember(colors, tint, tintAlpha) {
         HazeBlurStyle {
             blurRadius(GLASS_BLUR)
             backgroundColor(colors.background)
-            colorEffects(listOf(HazeColorEffect.tint(tint.copy(alpha = GLASS_TINT_ALPHA))))
+            colorEffects(listOf(HazeColorEffect.tint(tint.copy(alpha = tintAlpha))))
             fallbackColorEffect(HazeColorEffect.tint(tint))
         }
     }
@@ -126,4 +132,10 @@ fun Modifier.glassBackdrop(radius: Dp, tint: Color, fallback: Brush): Modifier {
 private val GLASS_ELEVATION = 10.dp
 private val GLASS_BLUR = 24.dp
 private const val GLASS_TINT_ALPHA = 0.72f
+
+/**
+ * Плотная подкраска для пилюль шапки (#524): под ними проезжает лента, и над тёмным фото или
+ * кружком обычная подкраска даёт серый фон, на котором серый статус не читается.
+ */
+const val GLASS_TINT_DENSE = 0.9f
 private val SHADOW = Color.Black.copy(alpha = 0.18f)
