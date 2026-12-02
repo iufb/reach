@@ -30,7 +30,7 @@ internal fun plainEmojiCount(text: String): Int {
     var i = 0
     while (i < text.length) {
         val cp = text.codePointAt(i)
-        if (Character.isWhitespace(cp) || cp == NBSP) {
+        if (Character.isWhitespace(cp) || cp == NBSP || isInvisible(cp)) {
             i += Character.charCount(cp)
             continue
         }
@@ -95,6 +95,15 @@ private fun pictographTail(text: String, cp: Int, after: Int, joined: Boolean = 
     return if (emojiStyle) i else null
 }
 
+/**
+ * Невидимые служебные символы между эмодзи (#532): zero-width space, word joiner, метки направления
+ * текста, BOM (категория Cf) и отдельный селектор варианта. Клиенты Telegram (iOS) их не считают —
+ * «🤣\u200B🤣🤣» у них крупные эмодзи, и у нас тоже. ZWJ внутри последовательности сюда не попадает:
+ * его съедает [emojiEnd] вместе с эмодзи.
+ */
+private fun isInvisible(cp: Int): Boolean =
+    Character.getType(cp) == Character.FORMAT.toInt() || cp in VARIATION_SELECTORS
+
 private fun isRegionalIndicator(cp: Int) = cp in 0x1F1E6..0x1F1FF
 
 /**
@@ -122,6 +131,7 @@ private const val VS15 = 0xFE0E
 private const val VS16 = 0xFE0F
 private const val KEYCAP = 0x20E3
 private val SKIN_TONES = 0x1F3FB..0x1F3FF
+private val VARIATION_SELECTORS = 0xFE00..0xFE0F
 private val TAGS = 0xE0020..0xE007F
 
 private val PICTOGRAPHIC_BMP = listOf(
