@@ -1,6 +1,23 @@
 package io.github.iufb.reach.chat
 
 import android.util.Log
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,10 +72,25 @@ internal fun RichTextView(
 ) {
     val colors = richTextColors()
     val mentions = LocalMentionHandler.current
-    // Тап по любому спойлеру раскрывает все спойлеры текста
+    // Тап по любому спойлеру раскрывает все спойлеры текста: волной от пальца (#526)
+    val hasSpoilers = remember(text) { text.spans.any { it.kind == SpanKind.Spoiler } }
     var revealed by remember(text) { mutableStateOf(false) }
-    val hide = !revealed && text.spans.any { it.kind == SpanKind.Spoiler }
-    val spoilers = if (hide) Spoilers.Hidden(onReveal = { revealed = true }) else Spoilers.Plain
+    val reveal = remember(text) { Animatable(0f) }
+    var tapAt by remember(text) { mutableStateOf<Offset?>(null) }
+    val animate = rememberAnimationsEnabled()
+    val scope = rememberCoroutineScope()
+    val hide = hasSpoilers && !revealed
+    val spoilers = if (hide) {
+        Spoilers.Hidden(onReveal = {
+            revealed = true
+            if (animate) scope.launch { reveal.animateTo(1f, tween(REVEAL_MS, easing = FastOutSlowInEasing)) }
+            else scope.launch { reveal.snapTo(1f) }
+        })
+    } else {
+        Spoilers.Plain
+    }
+    // Пыль видна, пока текст скрыт и пока идёт волна раскрытия
+    val dust = hasSpoilers && (!revealed || reveal.value < 1f)
     val annotated = remember(text, colors, mentions, hide, trailingSpace) {
         val base = text.toAnnotatedString(colors, mentions = mentions, spoilers = spoilers, inlineEmoji = true)
         if (trailingSpace == null) base else buildAnnotatedString {
@@ -78,7 +110,9 @@ internal fun RichTextView(
     CompositionLocalProvider(LocalUriHandler provides safeHandler) {
         Text(
             annotated,
-            modifier = modifier.then(if (hide) Modifier.spoilerDust(text, layout) else Modifier),
+            modifier = modifier.then(
+                if (dust) Modifier.spoilerDust(text, layout, revealing = revealed, reveal = reveal, tapAt = { tapAt }, onTap = { tapAt = it }) else Modifier,
+            ),
             style = style,
             inlineContent = inlineContent,
             onTextLayout = { layout = it },
@@ -106,26 +140,89 @@ private const val CUSTOM_EMOJI_EM = 1.2f
  */
 internal const val BIG_CUSTOM_EMOJI_EM = 1.07f
 
-/** Частицы поверх скрытых участков; текст под ними прозрачный (см. [Spoilers.Hidden]). */
+/**
+ * Пыль поверх скрытых участков; текст под ними прозрачный (см. [Spoilers.Hidden]). Участки строк
+ * считаются один раз на раскладку, за кадр — только частицы ([SpoilerDust]).
+ *
+ * [revealing] — идёт раскрытие: текст уже видимый, а невидимым его держит обрезка — всё, что за
+ * фронтом волны (круг от точки тапа [tapAt], радиус по [reveal]), рисуется, остальное нет.
+ */
 @Composable
-private fun Modifier.spoilerDust(text: RichText, layout: TextLayoutResult?): Modifier {
-    val phase = rememberSpoilerPhase()
+private fun Modifier.spoilerDust(
+    text: RichText,
+    layout: TextLayoutResult?,
+    revealing: Boolean,
+    reveal: Animatable<Float, *>,
+    tapAt: () -> Offset?,
+    onTap: (Offset) -> Unit,
+): Modifier {
+    val time = rememberSpoilerTime()
     val color = MaterialTheme.colorScheme.onSurface
-    val areas = remember(text, layout) {
-        val l = layout ?: return@remember emptyList()
-        text.spans.filter { it.kind == SpanKind.Spoiler }.map { span ->
-            val end = span.end.coerceAtMost(l.layoutInput.text.length)
-            val start = span.start.coerceAtMost(end)
-            l.getPathForRange(start, end)
+    val density = LocalDensity.current
+    val dust = remember(text, layout, density) {
+        val l = layout ?: return@remember null
+        SpoilerDust(spoilerRects(text, l), density)
+    } ?: return this
+    val band = with(density) { REVEAL_BAND.toPx() }
+    return pointerInput(text) {
+        // Только запоминаем, где коснулись: тап обрабатывает ссылка спойлера
+        awaitEachGesture {
+            onTap(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position)
         }
-    }
-    return drawWithContent {
-        drawContent()
-        for (path in areas) {
-            clipPath(path) { drawSpoilerParticles(path.getBounds(), phase.value, color) }
+    }.drawWithContent {
+        if (!revealing) {
+            drawContent()
+            dust.draw(this, time.value, color)
+            return@drawWithContent
         }
+        val origin = tapAt() ?: Offset(size.width / 2, size.height / 2)
+        val far = dust.rects.maxOfOrNull { r ->
+            maxOf((r.topLeft - origin).getDistance(), (r.bottomRight - origin).getDistance(),
+                (r.topRight - origin).getDistance(), (r.bottomLeft - origin).getDistance())
+        } ?: 0f
+        val radius = reveal.value * (far + band)
+        // Скрытым остаётся то, что в участках спойлеров и ещё не за фронтом
+        val hidden = Path().apply {
+            op(
+                Path().apply { dust.rects.forEach { addRect(it) } },
+                Path().apply { addOval(Rect(origin, radius)) },
+                PathOperation.Difference,
+            )
+        }
+        clipPath(hidden, ClipOp.Difference) { this@drawWithContent.drawContent() }
+        dust.draw(this, time.value, color, Reveal(origin, radius, band))
     }
 }
+
+/** Прямоугольники строк под спойлерами: участок на нескольких строках — по прямоугольнику на строку. */
+private fun spoilerRects(text: RichText, layout: TextLayoutResult): List<Rect> {
+    val length = layout.layoutInput.text.length
+    val rects = ArrayList<Rect>()
+    for (span in text.spans) {
+        if (span.kind != SpanKind.Spoiler) continue
+        val end = span.end.coerceAtMost(length)
+        val start = span.start.coerceAtMost(end)
+        if (start >= end) continue
+        for (line in layout.getLineForOffset(start)..layout.getLineForOffset(end - 1)) {
+            val from = maxOf(start, layout.getLineStart(line))
+            val to = minOf(end, layout.getLineEnd(line, visibleEnd = true))
+            if (from >= to) continue
+            val first = layout.getBoundingBox(from)
+            val last = layout.getBoundingBox(to - 1)
+            rects += Rect(
+                left = minOf(first.left, last.left),
+                top = layout.getLineTop(line),
+                right = maxOf(first.right, last.right),
+                bottom = layout.getLineBottom(line),
+            )
+        }
+    }
+    return rects
+}
+
+private const val REVEAL_MS = 650
+/** Ширина полосы за фронтом волны, на которой пыль догорает. */
+private val REVEAL_BAND = 24.dp
 
 /** Как рисовать спойлеры. */
 internal sealed interface Spoilers {
@@ -269,7 +366,8 @@ internal fun RichText.toAnnotatedString(
         }
     }
     if (spoilers is Spoilers.Hidden) {
-        val invisible = SpanStyle(color = Color.Transparent, background = colors.spoiler)
+        // Только пыль, без подложки — как в Telegram iOS (#526)
+        val invisible = SpanStyle(color = Color.Transparent)
         for (span in hidden) {
             addLink(
                 LinkAnnotation.Clickable(SPOILER_TAG, TextLinkStyles(invisible)) { spoilers.onReveal() },
