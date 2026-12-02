@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -83,6 +84,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -423,25 +425,10 @@ private fun BigCircle(voice: VoiceInput, ui: RecordingUi) {
         }
     }
     val pulse by animateFloatAsState(if (recording != null) 1f else 0f, tween(CIRCLE_OUT_MS), label = "pulse")
-    val breath = rememberInfiniteTransition(label = "breath").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(BREATH_MS, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "breath",
-    )
     // Expressive (ADR-0016): при записи круг перетекает в «печенье», облако — в soft burst; сила морфинга
     // растёт с громкостью, обе фигуры медленно вращаются в разные стороны
     val animate = rememberAnimationsEnabled()
-    val circleMorph = remember { Morph(ReachShapes.circle, ReachShapes.cookie9) }
-    val cloudMorph = remember { Morph(ReachShapes.circle, ReachShapes.softBurst) }
-    val circlePath = remember { ShapePath() }
-    val cloudPath = remember { ShapePath() }
-    val spin = rememberInfiniteTransition(label = "spin").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing)),
-        label = "spin",
-    )
+    val lively = rememberLivelyCircle(SPIN_MS, BREATH_MS)
     val colors = ReachTheme.colors
     val sendMode = recording?.locked == true || state is RecorderState.Recorded
     Box(
@@ -456,13 +443,13 @@ private fun BigCircle(voice: VoiceInput, ui: RecordingUi) {
                 val half = size.minDimension / 2f
                 val p = pulse
                 val wobble = if (animate) (COOKIE_BASE + COOKIE_LEVEL * level).coerceAtMost(1f) * p else 0f
-                val angle = if (animate) spin.value else 0f
+                val angle = if (animate) lively.angle else 0f
                 if (p > 0f) {
                     // Облако: дышит само и растёт с громкостью (у кружка громкости нет — только дыхание)
-                    val grow = 1f + (PULSE_BASE + PULSE_BREATH * breath.value + PULSE_LEVEL * level) * p
-                    drawShapePath(cloudPath.of(cloudMorph, wobble), colors.accent.copy(alpha = PULSE_ALPHA * p), radius * grow / half, -angle)
+                    val grow = 1f + (PULSE_BASE + PULSE_BREATH * lively.breath + PULSE_LEVEL * level) * p
+                    lively.drawCloud(this, colors.accent.copy(alpha = PULSE_ALPHA * p), radius * grow / half, wobble, angle)
                 }
-                drawShapePath(circlePath.of(circleMorph, wobble), colors.accent, radius / half, angle)
+                lively.drawBody(this, colors.accent, radius / half, wobble, angle)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -489,6 +476,51 @@ private fun BigCircle(voice: VoiceInput, ui: RecordingUi) {
             )
         }
     }
+}
+
+/**
+ * «Живой» круг Expressive (ADR-0016): круг перетекает в «печенье» и вращается, вокруг — облако soft burst,
+ * которое дышит и вращается в обратную сторону. Общий у большого круга записи и кнопки «Отправить»;
+ * сила морфинга и размер облака — у каждого свои. [angle] и [breath] читаются только при отрисовке.
+ */
+@Stable
+internal class LivelyCircle(private val spin: State<Float>, private val breathing: State<Float>) {
+    private val bodyMorph = Morph(ReachShapes.circle, ReachShapes.cookie9)
+    private val cloudMorph = Morph(ReachShapes.circle, ReachShapes.softBurst)
+    private val bodyPath = ShapePath()
+    private val cloudPath = ShapePath()
+
+    /** Поворот, градусы. */
+    val angle: Float get() = spin.value
+
+    /** Дыхание облака, 0…1 и обратно. */
+    val breath: Float get() = breathing.value
+
+    /** Облако; [scale] — радиус относительно половины меньшей стороны области, поворот против [angle]. */
+    fun drawCloud(scope: DrawScope, color: Color, scale: Float, wobble: Float, angle: Float) =
+        scope.drawShapePath(cloudPath.of(cloudMorph, wobble), color, scale, -angle)
+
+    /** Сам круг; [wobble] — доля «печенья». */
+    fun drawBody(scope: DrawScope, color: Color, scale: Float, wobble: Float, angle: Float) =
+        scope.drawShapePath(bodyPath.of(bodyMorph, wobble), color, scale, angle)
+}
+
+/** [LivelyCircle] с оборотом за [spinMs] и вдохом за [breathMs]. */
+@Composable
+internal fun rememberLivelyCircle(spinMs: Int, breathMs: Int): LivelyCircle {
+    val spin = rememberInfiniteTransition(label = "spin").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(spinMs, easing = LinearEasing)),
+        label = "spin",
+    )
+    val breath = rememberInfiniteTransition(label = "breath").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(breathMs, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath",
+    )
+    return remember(spin, breath) { LivelyCircle(spin, breath) }
 }
 
 /** Значок в большом круге: при размере обычной кнопки — как значок «отправить» в ней. */
@@ -968,7 +1000,7 @@ private const val LEVEL_SMOOTHING = 0.2f
 /** Морфинг круга записи: доля «печенья» в тишине и прибавка на полной громкости; оборот за [SPIN_MS]. */
 private const val COOKIE_BASE = 0.55f
 private const val COOKIE_LEVEL = 0.45f
-private const val SPIN_MS = 9000
+internal const val SPIN_MS = 9000
 
 /** Капсула замка: снизу на этом расстоянии от центра кнопки, над большим кругом. */
 private val LOCK_WIDTH = 40.dp
@@ -993,7 +1025,7 @@ private val HINT_BACKGROUND = Color(0xE6202022)
 private const val ICON_FADE_MS = 150
 private const val MODE_SWAP_MS = 220
 private const val CIRCLE_OUT_MS = 180
-private const val BREATH_MS = 1_400
+internal const val BREATH_MS = 1_400
 private const val LOCK_MORPH_MS = 260
 private const val BOB_MS = 900
 private const val HINT_MS = 2_500L
