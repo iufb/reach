@@ -110,18 +110,6 @@ class ChatsViewModel @Inject constructor(
     /** Чат, который нужно открыть (например, Избранное после `createPrivateChat`). */
     val openChat: Flow<Long> = _openChat.receiveAsFlow()
 
-    /** Открыть Избранное — чат с самим собой. */
-    fun openSavedMessages() {
-        viewModelScope.launch {
-            try {
-                _openChat.send(chatsRepository.savedMessagesChatId())
-            } catch (e: TdException) {
-                Log.e(TAG, "open saved messages failed", e)
-                _errors.send(userErrors.message(e))
-            }
-        }
-    }
-
     private val _loggingOut = MutableStateFlow(false)
 
     /** Выход запрошен: ждём, пока TDLib закроет сессию и навигация уведёт на экран входа. */

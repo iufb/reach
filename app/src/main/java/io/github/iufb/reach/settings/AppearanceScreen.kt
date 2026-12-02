@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import io.github.iufb.reach.ui.ExpressiveFlags
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.Switch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,11 +35,12 @@ import io.github.iufb.reach.wallpaper.chatWallpaper
 
 /**
  * Настройки → Оформление (#543), как в Telegram iOS: сверху — как выглядит чат с выбранными обоями
- * текущей темы, ниже — переход в «Обои для чатов».
+ * текущей темы, ниже — переход в «Обои для чатов» и переключатель фигур у иконок настроек.
  */
 @Composable
 fun AppearanceScreen(onBack: () -> Unit, onOpenWallpaper: () -> Unit) {
     val colors = ReachTheme.colors
+    val context = LocalContext.current
     GlassScope {
         Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
             Column(
@@ -54,6 +58,21 @@ fun AppearanceScreen(onBack: () -> Unit, onOpenWallpaper: () -> Unit) {
                         SampleBubbles()
                     }
                     GroupedCell(stringResource(R.string.wallpaper_title), onClick = onOpenWallpaper, divider = false)
+                }
+                // Фигуры Expressive у плашек иконок настроек (#468, ADR-0016) — перенесено сюда из главных настроек
+                GroupedSection {
+                    GroupedCell(
+                        stringResource(R.string.settings_icon_shapes),
+                        onClick = { ExpressiveFlags.setSettingsShapes(context, !ExpressiveFlags.settingsShapes) },
+                        chevron = false,
+                        divider = false,
+                        trailing = {
+                            Switch(
+                                checked = ExpressiveFlags.settingsShapes,
+                                onCheckedChange = { ExpressiveFlags.setSettingsShapes(context, it) },
+                            )
+                        },
+                    )
                 }
             }
             ReachTopBar(

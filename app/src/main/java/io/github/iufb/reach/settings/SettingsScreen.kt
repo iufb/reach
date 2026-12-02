@@ -1,8 +1,5 @@
 package io.github.iufb.reach.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -50,7 +47,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iufb.reach.R
 import io.github.iufb.reach.ui.format.AppLanguages
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.Switch
 import io.github.iufb.reach.navigation.MainTab
 import io.github.iufb.reach.navigation.MainTabBar
 import io.github.iufb.reach.ui.components.ActionSheet
@@ -105,16 +101,7 @@ fun SettingsScreen(
     val language = languageName(remember(context, AppLanguages.revision.intValue) { AppLanguages.current(context) })
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
-    var photoSheet by rememberSaveable { mutableStateOf(false) }
     var confirmLogOut by rememberSaveable { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri?.let(viewModel::setPhoto)
-    }
-    // С фото — лист «выбрать / удалить», без фото — сразу выбор
-    val pickOrEditPhoto = {
-        if (profile?.hasPhoto == true) photoSheet = true
-        else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    }
     val colors = ReachTheme.colors
     // Фигуры Expressive у плашек иконок (#468, ADR-0016) — только при включённом флаге
     val shapes = if (ExpressiveFlags.settingsShapes) SettingsShapes else null
@@ -149,20 +136,6 @@ fun SettingsScreen(
                                 me,
                                 modifier = Modifier.onPlaced { headerBottom = (it.positionInParent().y + it.size.height).toInt() },
                             )
-                            GroupedSection {
-                                GroupedCell(
-                                    stringResource(if (me.hasPhoto) R.string.settings_photo_edit else R.string.settings_photo_set),
-                                    onClick = pickOrEditPhoto,
-                                    icon = {
-                                        val shape = shapes?.photo
-                                        if (shape != null) CellIcon(painterResource(R.drawable.ic_photo), colors.accent, shape = shape)
-                                        else CellIcon(painterResource(R.drawable.ic_photo), colors.accent)
-                                    },
-                                    accent = true,
-                                    chevron = false,
-                                    divider = false,
-                                )
-                            }
                             // Имя, username и bio — в шапке и на экране «Изменить» (кнопка в баре), без повтора строками (#426)
                             LinkSection(
                                 listOfNotNull(
@@ -172,26 +145,7 @@ fun SettingsScreen(
                                     onOpenLanguage?.let { SettingsLink(R.string.language_title, R.drawable.ic_globe, CellIconColors.Purple, it, language) },
                                 ),
                                 shape = shapes?.general,
-                            ) { divider ->
-                                // Фигуры Expressive у плашек иконок вместо скруглённых квадратов (#468)
-                                GroupedCell(
-                                    stringResource(R.string.settings_icon_shapes),
-                                    onClick = { ExpressiveFlags.setSettingsShapes(context, !ExpressiveFlags.settingsShapes) },
-                                    icon = {
-                                        val shape = shapes?.general
-                                        if (shape != null) CellIcon(painterResource(R.drawable.ic_star), CellIconColors.Orange, shape = shape)
-                                        else CellIcon(painterResource(R.drawable.ic_star), CellIconColors.Orange)
-                                    },
-                                    chevron = false,
-                                    divider = divider,
-                                    trailing = {
-                                        Switch(
-                                            checked = ExpressiveFlags.settingsShapes,
-                                            onCheckedChange = { ExpressiveFlags.setSettingsShapes(context, it) },
-                                        )
-                                    },
-                                )
-                            }
+                            )
                             // Приватность
                             LinkSection(
                                 listOfNotNull(
@@ -219,21 +173,6 @@ fun SettingsScreen(
             )
             MainTabBar(MainTab.Settings, onSelectTab, Modifier.align(Alignment.BottomCenter))
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = TabBarHeight + 16.dp))
-            if (me != null) {
-                if (photoSheet) {
-                    ActionSheet(
-                        actions = buildList {
-                            add(
-                                SheetAction(stringResource(R.string.settings_photo_change)) {
-                                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
-                            )
-                            if (me.hasPhoto) add(SheetAction(stringResource(R.string.settings_photo_delete), destructive = true) { viewModel.deletePhoto() })
-                        },
-                        onDismiss = { photoSheet = false },
-                    )
-                }
-            }
         }
     }
     if (confirmLogOut) {
