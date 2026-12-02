@@ -21,6 +21,7 @@ graphics-shapes = "1.1.0"
 lottie = "6.6.7"
 camerax = "1.7.0"
 haze = "2.1.0"
+mlkitGenaiPrompt = "1.0.0-beta5"
 junit = "4.13.2"
 benchmark = "1.5.0"
 uiautomator = "2.4.1"
@@ -35,6 +36,8 @@ androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstall
 junit = { module = "junit:junit", version.ref = "junit" }
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
+# Gemini Nano на устройстве (ADR-0018)
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenaiPrompt" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }

@@ -160,6 +160,7 @@
     <!-- Chat screen -->
     <string name="back">Back</string>
     <string name="components_catalog">Components (debug)</string>
+    <string name="ai_lab">AI lab (debug)</string>
     <string name="chat_kind_private">private chat</string>
     <string name="chat_kind_group">group</string>
     <string name="chat_kind_channel">channel</string>

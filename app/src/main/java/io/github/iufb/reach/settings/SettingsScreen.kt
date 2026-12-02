@@ -92,6 +92,8 @@ fun SettingsScreen(
     onOpenContactSync: (() -> Unit)? = null,
     /** Каталог компонентов дизайна; только в debug-сборках. */
     onOpenComponents: (() -> Unit)? = null,
+    /** «AI-лаборатория» (#558); только в debug-сборках. */
+    onOpenAiLab: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -154,8 +156,15 @@ fun SettingsScreen(
                                 ),
                                 shape = shapes?.privacy,
                             )
-                            onOpenComponents?.let {
-                                GroupedSection { LinkCell(SettingsLink(R.string.components_catalog, R.drawable.ic_select, CellIconColors.Purple, it), divider = false, shape = shapes?.debug) }
+                            if (onOpenComponents != null || onOpenAiLab != null) {
+                                GroupedSection {
+                                    onOpenComponents?.let {
+                                        LinkCell(SettingsLink(R.string.components_catalog, R.drawable.ic_select, CellIconColors.Purple, it), divider = onOpenAiLab != null, shape = shapes?.debug)
+                                    }
+                                    onOpenAiLab?.let {
+                                        LinkCell(SettingsLink(R.string.ai_lab, R.drawable.ic_star, CellIconColors.Purple, it), divider = false, shape = shapes?.debug)
+                                    }
+                                }
                             }
                             GroupedSection {
                                 GroupedCell(stringResource(R.string.logout), onClick = { confirmLogOut = true }, destructive = true, chevron = false, divider = false)
