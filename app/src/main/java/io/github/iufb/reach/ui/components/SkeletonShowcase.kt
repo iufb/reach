@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.iufb.reach.chat.ChatSkeleton
+import io.github.iufb.reach.chat.SkeletonFeed
 import io.github.iufb.reach.chats.SkeletonChatRow
 import io.github.iufb.reach.contacts.SkeletonUserRow
 import io.github.iufb.reach.forward.SkeletonTargetRow
@@ -45,6 +46,7 @@ enum class SkeletonShowcase(val title: String) {
     Chats("Список чатов"),
     ChatFeed("Лента чата"),
     ChannelFeed("Лента канала"),
+    CommentsFeed("Комментарии"),
     Topics("Темы форума"),
     Users("Контакты и участники"),
     Forward("Пересылка"),
@@ -70,7 +72,7 @@ fun SkeletonShowcaseDialog(kind: SkeletonShowcase, onDismiss: () -> Unit) {
             // Значки статус-бара под тему витрины, а не системы
             DialogSystemBars()
             val colors = ReachTheme.colors
-            val feed = kind == SkeletonShowcase.ChatFeed || kind == SkeletonShowcase.ChannelFeed
+            val feed = kind == SkeletonShowcase.ChatFeed || kind == SkeletonShowcase.ChannelFeed || kind == SkeletonShowcase.CommentsFeed
             val background = if (feed) {
                 Modifier.background(Brush.verticalGradient(listOf(colors.wallpaperTop, colors.wallpaperBottom)))
             } else {
@@ -108,8 +110,9 @@ private fun ShowcaseContent(kind: SkeletonShowcase) {
         SkeletonShowcase.Chats -> LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = false) {
             items(ROWS) { SkeletonChatRow(it) }
         }
-        SkeletonShowcase.ChatFeed -> ChatSkeleton(isChannel = false, contentPadding = PaddingValues(vertical = 8.dp))
-        SkeletonShowcase.ChannelFeed -> ChatSkeleton(isChannel = true, contentPadding = PaddingValues(vertical = 8.dp))
+        SkeletonShowcase.ChatFeed -> ChatSkeleton(SkeletonFeed.Chat, contentPadding = PaddingValues(vertical = 8.dp))
+        SkeletonShowcase.ChannelFeed -> ChatSkeleton(SkeletonFeed.Channel, contentPadding = PaddingValues(vertical = 8.dp))
+        SkeletonShowcase.CommentsFeed -> ChatSkeleton(SkeletonFeed.Comments, contentPadding = PaddingValues(vertical = 8.dp))
         SkeletonShowcase.Topics -> LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = false) {
             items(ROWS) { SkeletonTopicRow(it) }
         }
