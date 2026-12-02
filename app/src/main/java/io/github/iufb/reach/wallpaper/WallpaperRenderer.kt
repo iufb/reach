@@ -22,6 +22,7 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -57,6 +58,32 @@ class WallpaperRenderer @Inject constructor(private val files: FilesRepository) 
                 val path = runCatching { files.awaitDownloaded(wallpaper.file.id, FilesRepository.PRIORITY_AVATAR) }.getOrNull() ?: return null
                 withContext(Dispatchers.IO) { image(path, width, height) }?.let { if (wallpaper.blurred) blur(it) else it }
             }
+        } ?: return null
+        cache.put(key, bitmap)
+        return bitmap
+    }
+
+    /**
+     * Только узор, без заливки — для обоев, чей градиент перетекает при отправке (#545): заливка
+     * рисуется каждый кадр отдельно, а узор растеризуется один раз. Обычный узор — чёрные контуры
+     * с непрозрачностью [Wallpaper.Pattern.intensity], кладутся поверх заливки режимом SOFT_LIGHT;
+     * инвертированный — белая маска с той же непрозрачностью: чёрный фон, а заливка — только внутри
+     * маски (SRC_IN в отдельном слое). `null` — узор не скачался или не разобрался.
+     */
+    suspend fun patternLayer(wallpaper: Wallpaper.Pattern, width: Int, height: Int): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        val key = "layer:" + key(wallpaper, width, height)
+        cache.get(key)?.let { return it }
+        val path = runCatching { files.awaitDownloaded(wallpaper.pattern.id, FilesRepository.PRIORITY_AVATAR) }.getOrNull() ?: return null
+        val bitmap = withContext(Dispatchers.Default) {
+            val pattern = Tgv.parse(File(path).readBytes()) ?: return@withContext null
+            val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (wallpaper.inverted) Color.WHITE else Color.BLACK
+                alpha = intensityAlpha(wallpaper)
+            }
+            Canvas(layer).drawPath(patternPath(pattern, width, height), paint)
+            layer
         } ?: return null
         cache.put(key, bitmap)
         return bitmap
@@ -105,15 +132,8 @@ class WallpaperRenderer @Inject constructor(private val files: FilesRepository) 
             drawFill(canvas, w.fill, width, height)
             return bitmap
         }
-        val scale = max(width / pattern.width, height / pattern.height)
-        val matrix = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate((width - pattern.width * scale) / 2, (height - pattern.height * scale) / 2)
-        }
-        val path = Path()
-        pattern.shapes.forEach { path.addOps(it) }
-        path.transform(matrix)
-        val alpha = (w.intensity * 255 / 100).coerceIn(0, 255)
+        val path = patternPath(pattern, width, height)
+        val alpha = intensityAlpha(w)
         if (!w.inverted) {
             drawFill(canvas, w.fill, width, height)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -136,6 +156,21 @@ class WallpaperRenderer @Inject constructor(private val files: FilesRepository) 
         }
         return bitmap
     }
+
+    /** Контуры узора, растянутые на весь экран с сохранением пропорций (как ContentScale.Crop). */
+    private fun patternPath(pattern: TgvPattern, width: Int, height: Int): Path {
+        val scale = max(width / pattern.width, height / pattern.height)
+        val matrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate((width - pattern.width * scale) / 2, (height - pattern.height * scale) / 2)
+        }
+        val path = Path()
+        pattern.shapes.forEach { path.addOps(it) }
+        path.transform(matrix)
+        return path
+    }
+
+    private fun intensityAlpha(w: Wallpaper.Pattern): Int = (w.intensity * 255 / 100).coerceIn(0, 255)
 
     /** Фото, раскодированное не крупнее нужного и обрезанное по экрану (как ContentScale.Crop). */
     private fun image(path: String, width: Int, height: Int): Bitmap? {
@@ -192,15 +227,26 @@ class WallpaperRenderer @Inject constructor(private val files: FilesRepository) 
          * [FREEFORM_W]×[FREEFORM_H] и растягивается со сглаживанием. [phase] 0..7 — сдвиг точек по кругу
          * (для анимации при отправке, #545).
          */
-        fun freeform(colors: List<Int>, phase: Int): Bitmap {
+        fun freeform(colors: List<Int>, phase: Int): Bitmap = freeform(colors, phase.toFloat())
+
+        /**
+         * То же с дробной фазой — кадр перетекания (#545): между фазами k и k+1 каждая точка цвета идёт
+         * по прямой от своего положения к следующему. Фаза любая, берётся по кругу из восьми положений.
+         */
+        fun freeform(colors: List<Int>, phase: Float): Bitmap {
             val n = colors.size.coerceIn(1, 4)
             val pixels = IntArray(FREEFORM_W * FREEFORM_H)
             val px = FloatArray(n)
             val py = FloatArray(n)
+            val count = FREEFORM_POINTS.size
+            val base = floor(phase)
+            val t = phase - base
+            val k = Math.floorMod(base.toInt(), count)
             for (i in 0 until n) {
-                val p = FREEFORM_POINTS[(phase + i * 2) % FREEFORM_POINTS.size]
-                px[i] = p.first
-                py[i] = p.second
+                val from = FREEFORM_POINTS[(k + i * 2) % count]
+                val to = FREEFORM_POINTS[(k + 1 + i * 2) % count]
+                px[i] = from.first + (to.first - from.first) * t
+                py[i] = from.second + (to.second - from.second) * t
             }
             val r = IntArray(n) { (colors[it] shr 16) and 0xFF }
             val g = IntArray(n) { (colors[it] shr 8) and 0xFF }

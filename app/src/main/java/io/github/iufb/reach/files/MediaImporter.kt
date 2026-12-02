@@ -56,6 +56,26 @@ class MediaImporter @Inject constructor(@ApplicationContext private val context:
         file.path
     }
 
+    /**
+     * Фото, перекодированное в JPEG не крупнее [maxSide] px по длинной стороне: обои TDLib принимает
+     * только в JPEG (#544), а из галереи может прийти HEIC или PNG.
+     */
+    suspend fun importJpeg(uri: Uri, maxSide: Int): ImportedImage = withContext(Dispatchers.IO) {
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val side = maxOf(info.size.width, info.size.height)
+            if (side > maxSide) {
+                val scale = maxSide.toFloat() / side
+                decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+            }
+        }
+        val dir = File(context.cacheDir, UPLOAD_DIR).apply { mkdirs() }
+        val file = File(dir, "${UUID.randomUUID()}.jpg")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        ImportedImage(file.path, bitmap.width, bitmap.height)
+    }
+
     /** Любой файл: в отдельную папку под исходным именем — TDLib берёт имя документа из пути. */
     suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) {
         val name = displayName(uri)?.replace('/', '_')?.takeIf { it.isNotBlank() } ?: "file"

@@ -129,6 +129,7 @@ import io.github.iufb.reach.chats.TextSpan
 import io.github.iufb.reach.chats.contentKindText
 import io.github.iufb.reach.chats.serviceText
 import io.github.iufb.reach.ui.components.Avatar
+import io.github.iufb.reach.ui.theme.LocalReachColors
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -158,6 +159,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.geometry.Rect
 import io.github.iufb.reach.wallpaper.chatWallpaper
+import io.github.iufb.reach.wallpaper.rememberWallpaperServiceColor
 
 @Composable
 fun ChatScreen(
@@ -358,6 +360,7 @@ fun ChatScreen(
             onLoadOlder = viewModel::loadOlder,
             onLoadNewer = viewModel::loadNewer,
             onJumpToLatest = viewModel::jumpToLatest,
+            sentMessages = viewModel.sentMessages,
             onVisibleMessagesChange = viewModel::onVisibleMessagesChange,
             pinned = pinned,
             onPinnedClick = viewModel::onPinnedClick,
@@ -519,6 +522,8 @@ private fun ChatContent(
     recordingOverlay: @Composable (composerHeight: Dp) -> Unit = {},
     /** Кнопка «вниз», когда последние сообщения ещё не загружены: открыть историю с конца (#434). */
     onJumpToLatest: () -> Unit = {},
+    /** Отправка своего сообщения: градиент обоев перетекает (#545). */
+    sentMessages: Flow<Unit> = emptyFlow(),
 ) {
     val colors = ReachTheme.colors
     val density = LocalDensity.current
@@ -531,10 +536,16 @@ private fun ChatContent(
     val menuOverlay = remember { MessageMenuOverlayState() }
     val editFlight = rememberEditFlight().takeIf { rememberAnimationsEnabled() }
     val blurPx = with(density) { MENU_BLUR.toPx() }
+    // Плашки на обоях (даты, служебные, время под стикерами) — цветом из обоев (#542)
+    val serviceBubble = rememberWallpaperServiceColor(chat?.wallpaper)
+    val chatColors = remember(colors, serviceBubble) { colors.copy(serviceBubble = serviceBubble) }
     // Под шапкой и полем ввода почти всегда что-то анимируется (стикеры, эмодзи, GIF): живое
     // размытие — только на мощных устройствах (#304)
     GlassScope(liveBlur = rememberLiveBlurForAnimatedContent()) {
-        CompositionLocalProvider(LocalContentColor provides colors.label, LocalMessageMenuOverlay provides menuOverlay, LocalEditFlight provides editFlight) {
+        CompositionLocalProvider(
+            LocalReachColors provides chatColors,
+            LocalContentColor provides colors.label, LocalMessageMenuOverlay provides menuOverlay, LocalEditFlight provides editFlight,
+        ) {
         Box(Modifier.fillMaxSize()) {
         // Лента с шапкой и полем — сверху, под ними клавиатура / панель эмодзи / полоса навигации
         // одним блоком (ChatBottomArea): при их переключении область ленты не меняет размер
@@ -542,7 +553,7 @@ private fun ChatContent(
             Modifier
                 .fillMaxSize()
                 // Обои (#539): свои у чата, выбранные в аккаунте или встроенные Telegram; до них — градиент темы
-                .chatWallpaper(chat?.wallpaper)
+                .chatWallpaper(chat?.wallpaper, sends = sentMessages)
                 // Меню сообщения: весь чат под ним размыт, как в iOS; размытие — по ходу анимации меню
                 .graphicsLayer {
                     val radius = blurPx * menuOverlay.progress.value
@@ -1966,7 +1977,7 @@ private fun DayChip(day: LocalDate) {
     )
 }
 
-/** «Непрочитанные сообщения» — полоса на всю ширину, как в Telegram iOS. */
+/** «Непрочитанные сообщения» — полоса на всю ширину, как в Telegram iOS; цветом плашек на обоях (#542). */
 @Composable
 private fun UnreadDivider() {
     val colors = ReachTheme.colors
@@ -1975,10 +1986,10 @@ private fun UnreadDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
-            .background(colors.bar)
+            .background(colors.serviceBubble)
             .padding(vertical = 4.dp),
         style = MaterialTheme.typography.labelMedium,
-        color = colors.secondaryLabel,
+        color = colors.onServiceBubble,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
 }

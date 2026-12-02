@@ -924,4 +924,16 @@
     <string name="call_flip">камера</string>
     <string name="call_video_off">Собеседник выключил камеру</string>
     <string name="call_status_video_incoming">Входящий видеозвонок</string>
+    <string name="appearance_title">Оформление</string>
+    <string name="wallpaper_title">Обои для чатов</string>
+    <string name="wallpaper_gallery">Выбрать из галереи</string>
+    <string name="wallpaper_reset">Сбросить</string>
+    <string name="wallpaper_reset_confirm">Вернуть обои по умолчанию?</string>
+    <string name="wallpaper_hint_light">Для светлой темы. Обои для тёмной выбираются, когда включена тёмная тема.</string>
+    <string name="wallpaper_hint_dark">Для тёмной темы. Обои для светлой выбираются, когда включена светлая тема.</string>
+    <string name="wallpaper_preview">Просмотр</string>
+    <string name="wallpaper_set">Установить</string>
+    <string name="wallpaper_blur">Размытие</string>
+    <string name="wallpaper_sample_incoming">Привет! Так будут выглядеть чаты.</string>
+    <string name="wallpaper_sample_outgoing">Отлично смотрится!</string>
 </resources>

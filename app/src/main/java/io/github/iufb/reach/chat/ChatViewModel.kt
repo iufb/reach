@@ -154,6 +154,9 @@ class ChatViewModel @Inject constructor(
 
     val state: StateFlow<ChatHistory.State> = history.state
 
+    /** Отправка своего сообщения из этого экрана — сигнал обоям перетечь (#545). */
+    val sentMessages: SharedFlow<Unit> = history.sent
+
     /**
      * Можно ли писать: в канале без прав поле ввода не показываем. Комментировать пост можно и без
      * вступления в группу обсуждения, если она не требует вступать (`join_to_send_messages`).
