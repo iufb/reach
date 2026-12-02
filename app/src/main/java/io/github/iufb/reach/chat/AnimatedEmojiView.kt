@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -23,6 +24,7 @@ import io.github.iufb.reach.files.TdFile
 import io.github.iufb.reach.media.MediaKind
 import io.github.iufb.reach.media.currentAutoDownloadRules
 import io.github.iufb.reach.media.rememberTgsComposition
+import kotlinx.coroutines.delay
 
 /**
  * Большой анимированный эмодзи без пузыря. Анимация проигрывается один раз при появлении
@@ -33,13 +35,23 @@ import io.github.iufb.reach.media.rememberTgsComposition
 internal fun AnimatedEmojiView(emoji: String, animation: TdFile?, replay: Int, modifier: Modifier = Modifier) {
     val allowed = currentAutoDownloadRules().allows(MediaKind.Sticker)
     val composition = rememberTgsComposition(animation?.takeIf { allowed })
+    // Анимация обычно уже в кеше (её качают заранее, #535). Если нет — растянутый глиф шрифта мутный,
+    // поэтому сначала даём ей короткую паузу и только потом показываем глиф
+    val willAnimate = allowed && animation != null
+    var glyph by remember(animation, willAnimate) { mutableStateOf(!willAnimate) }
+    LaunchedEffect(animation, willAnimate) {
+        if (!glyph) {
+            delay(GLYPH_DELAY_MS)
+            glyph = true
+        }
+    }
     // Готовая композиция из кеша приходит в первом же кадре — без заглушки и без перехода.
     // Если TGS ещё грузится, шрифтовой эмодзи того же размера плавно сменяется анимацией (#295)
     Crossfade(composition, modifier.size(EMOJI_SIZE), animationSpec = tween(CROSSFADE_MS), label = "animated-emoji") { ready ->
         Box(Modifier.size(EMOJI_SIZE), contentAlignment = Alignment.Center) {
             if (ready == null) {
                 // Рисунок шрифта — того же размера и там же, где лицо анимации: подмены не видно (#372)
-                FittedEmoji(emoji, EMOJI_SIZE, TGS_FACE_FRACTION)
+                if (glyph) FittedEmoji(emoji, EMOJI_SIZE, TGS_FACE_FRACTION)
             } else {
                 val animatable = rememberLottieAnimatable()
                 // Элемент ленты создаётся заново при появлении на экране — отсюда и «играть при появлении».
@@ -103,3 +115,5 @@ private val EFFECT_SIZE = 320.dp
 /** Лицо анимированного эмодзи Telegram занимает 399 из 512 px холста TGS. */
 private const val TGS_FACE_FRACTION = 0.78f
 private const val CROSSFADE_MS = 150
+/** Сколько ждать анимацию, прежде чем показать мутный глиф шрифта. */
+private const val GLYPH_DELAY_MS = 300L
