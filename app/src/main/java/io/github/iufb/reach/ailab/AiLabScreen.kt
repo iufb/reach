@@ -53,12 +53,14 @@ fun AiLabScreen(onBack: () -> Unit, viewModel: AiLabViewModel = hiltViewModel())
                     .padding(bottom = 16.dp),
             ) {
                 ModelSection(state, onRefresh = viewModel::refresh, onDownload = viewModel::download)
+                LogSection(state.log)
                 InputSection(state, viewModel::onInputChange, viewModel::countInputTokens)
                 AiTask.entries.forEach { task ->
                     TaskSection(
                         task = task,
                         run = state.runs[task],
-                        enabled = state.model == ModelState.Available,
+                        // До скачивания тоже можно: первый запрос сам запускает загрузку (#560)
+                        enabled = state.model != ModelState.Unavailable && state.model != ModelState.Checking,
                         customPrompt = state.customPrompt,
                         onCustomPromptChange = viewModel::onCustomPromptChange,
                         onRun = { viewModel.run(task) },
@@ -81,9 +83,11 @@ private fun ModelSection(state: AiLabState, onRefresh: () -> Unit, onDownload: (
         ModelState.Unavailable -> "недоступна"
         ModelState.Downloadable -> "можно скачать"
         is ModelState.Downloading -> if (model.total > 0) {
-            "качается: ${model.downloaded * 100 / model.total}% (${mb(model.downloaded)} из ${mb(model.total)})"
+            "качается: ${model.downloaded * 100 / model.total}% (${AiLabViewModel.mb(model.downloaded)} из ${AiLabViewModel.mb(model.total)})"
+        } else if (model.downloaded > 0) {
+            "качается: ${AiLabViewModel.mb(model.downloaded)}"
         } else {
-            "качается…"
+            "запрос отправлен…"
         }
         ModelState.Available -> "готова"
     }
@@ -91,8 +95,28 @@ private fun ModelSection(state: AiLabState, onRefresh: () -> Unit, onDownload: (
         GroupedCell("Статус", value = status)
         GroupedCell("Модель", value = state.modelName ?: "—")
         GroupedCell("Лимит токенов", value = state.tokenLimit?.toString() ?: "—")
-        if (state.model == ModelState.Downloadable) GroupedCell("Скачать модель", onClick = onDownload, accent = true, chevron = false)
+        GroupedCell("AICore", value = state.aiCore ?: "—")
+        if (state.model == ModelState.Downloadable || state.model is ModelState.Downloading) {
+            GroupedCell("Скачать модель", onClick = onDownload, accent = true, chevron = false)
+        }
         GroupedCell("Проверить снова", onClick = onRefresh, accent = true, chevron = false, divider = false)
+    }
+}
+
+/** Журнал статуса и скачивания (#560): что ответил AICore и когда. */
+@Composable
+private fun LogSection(log: List<String>) {
+    if (log.isEmpty()) return
+    val colors = ReachTheme.colors
+    GroupedSection(header = "Журнал") {
+        SelectionContainer {
+            Text(
+                log.joinToString("\n"),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.secondaryLabel,
+            )
+        }
     }
 }
 
@@ -167,5 +191,3 @@ private fun TaskSection(
         )
     }
 }
-
-private fun mb(bytes: Long): String = "%.0f МБ".format(bytes / 1_048_576.0)
