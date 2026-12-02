@@ -84,7 +84,8 @@ internal fun BoxScope.FloatingNote(
     val corners = with(density) {
         val side = FLOATING_SIZE.toPx()
         val margin = FLOATING_MARGIN.toPx()
-        val top = contentPadding.calculateTopPadding().toPx() + NOW_PLAYING_ROOM.toPx() + margin
+        // Верхний отступ ленты уже включает шапку и плашку «сейчас играет»
+        val top = contentPadding.calculateTopPadding().toPx() + margin
         val bottom = container.height - contentPadding.calculateBottomPadding().toPx() - margin - side
         val start = margin
         val end = container.width - margin - side
@@ -139,5 +140,3 @@ private val FLOATING_SIZE = 120.dp
 private val FLOATING_MARGIN = 12.dp
 private val FLOATING_RING = 3.dp
 private val FLOATING_ELEVATION = 8.dp
-/** Плашка «сейчас играет» под шапкой не входит в отступ ленты — круг не прячем под неё. */
-private val NOW_PLAYING_ROOM = 64.dp
