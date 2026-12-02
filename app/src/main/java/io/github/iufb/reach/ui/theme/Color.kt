@@ -52,7 +52,7 @@ data class ReachColors(
     /** Обои чата — градиент сверху вниз. */
     val wallpaperTop: Color,
     val wallpaperBottom: Color,
-    /** Подложка служебных плашек на обоях (дата, «Непрочитанные»). */
+    /** Подложка служебных плашек на обоях (дата, «Непрочитанные»); в чате — из цвета обоев (#542). */
     val serviceBubble: Color,
     val onServiceBubble: Color,
     val isDark: Boolean,
