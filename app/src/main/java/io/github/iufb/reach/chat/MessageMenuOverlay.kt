@@ -76,6 +76,9 @@ import io.github.iufb.reach.chats.MessageBody
 import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.launch
+import io.github.iufb.reach.BuildConfig
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 
 /**
  * Поднятый пузырь меню (Telegram iOS): какое сообщение, где оно лежит в ленте и его «снимок» —
@@ -293,7 +296,7 @@ private fun ActionCardSpace(menu: MessageMenu) {
 
 private fun menuRowCount(actions: MessageActions): Int = listOf(
     actions.canReply, actions.canEdit, actions.copyText != null, actions.canPin, actions.canForward,
-    actions.canRetractVote, actions.canStopPoll, actions.canInstallFont, true, actions.canDelete,
+    actions.canRetractVote, actions.canStopPoll, actions.canInstallFont, BuildConfig.DEBUG, true, actions.canDelete,
 ).count { it }
 
 /** Карточка действий: строки «название — значок справа», разделители, «Удалить» красным последним. */
@@ -301,6 +304,7 @@ private fun menuRowCount(actions: MessageActions): Int = listOf(
 private fun ActionCard(menu: MessageMenu, interactions: MessageInteractions) {
     val colors = ReachTheme.colors
     val clipboard = LocalClipboard.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val actions = menu.actions
     val message = menu.message
@@ -327,6 +331,16 @@ private fun ActionCard(menu: MessageMenu, interactions: MessageInteractions) {
             add(MenuRow(if (quiz) R.string.quiz_stop else R.string.poll_stop, R.drawable.ic_stop) { interactions.onStopPoll(message) })
         }
         if (actions.canInstallFont) add(MenuRow(R.string.message_action_install_font, R.drawable.ic_text) { interactions.onInstallFont(message) })
+        // Отладка (#534): разобрать, что пришло в сообщении — только в debug-сборках
+        if (BuildConfig.DEBUG) {
+            add(
+                MenuRow(R.string.message_action_debug, R.drawable.ic_info) {
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, message.debugDump()))) }
+                    Toast.makeText(context, R.string.message_debug_copied, Toast.LENGTH_SHORT).show()
+                    interactions.onDismissMenu()
+                },
+            )
+        }
         // Выбрать можно любое сообщение, у которого открылось меню
         add(MenuRow(R.string.message_action_select, R.drawable.ic_select) { interactions.onStartSelection(menu) })
         if (actions.canDelete) add(MenuRow(R.string.message_action_delete, R.drawable.ic_delete, destructive = true) { interactions.onDelete(menu) })
