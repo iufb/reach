@@ -211,9 +211,11 @@ internal class Reveal(val origin: Offset, val radius: Float, val band: Float)
 private object Buffers {
     val points = Array(LEVELS) { FloatArray(MAX_PARTICLES * 2) }
     val sizes = IntArray(LEVELS)
+    // Квадратные точки без сглаживания: на 3 px неотличимы от круглых, а круглые HWUI собирает из
+    // треугольников по одной — на тысячах частиц это и был основной расход кадра (#526)
     val paint = Paint().apply {
-        isAntiAlias = true
-        strokeCap = Paint.Cap.ROUND
+        isAntiAlias = false
+        strokeCap = Paint.Cap.SQUARE
     }
 }
 
@@ -259,7 +261,7 @@ internal fun MediaSpoilerCover(hidden: Boolean, modifier: Modifier = Modifier) {
 
 private val SPOILER_BLUR = 24.dp
 /** Одна частица на квадрат со стороной [STEP]. */
-private val STEP = 4.dp
+private val STEP = 5.dp
 private val POINT = 1.15.dp
 /** Скорость дрейфа (максимальная). */
 private val SPEED = 7.dp
