@@ -251,6 +251,8 @@
 
     <!-- Меню действий над сообщением -->
     <string name="message_action_copy">Копировать</string>
+    <string name="message_action_debug">Данные сообщения</string>
+    <string name="message_debug_copied">Данные сообщения скопированы</string>
     <string name="message_action_reply">Ответить</string>
     <string name="message_action_edit">Изменить</string>
     <string name="edit_title">Редактирование</string>

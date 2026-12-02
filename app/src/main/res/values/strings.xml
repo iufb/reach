@@ -222,6 +222,8 @@
 
     <!-- Message actions menu -->
     <string name="message_action_copy">Copy</string>
+    <string name="message_action_debug">Message data</string>
+    <string name="message_debug_copied">Message data copied</string>
     <string name="message_action_reply">Reply</string>
     <string name="message_action_edit">Edit</string>
     <string name="edit_title">Edit Message</string>
