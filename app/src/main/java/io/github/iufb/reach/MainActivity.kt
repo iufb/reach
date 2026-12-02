@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.edit
+import io.github.iufb.reach.chat.ProvideSpoilerClock
 import io.github.iufb.reach.media.EarpieceRouting
 import io.github.iufb.reach.ui.components.IosAlert
 import io.github.iufb.reach.ui.components.SheetAction
@@ -125,6 +126,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             InterfaceLanguage {
                 ReachTheme(textFont = interfaceFonts.text, fonts = deviceFonts) {
+                    // Одни часы «пыли» спойлеров на всё приложение (#526)
+                    ProvideSpoilerClock {
                     if (hasApiCredentials()) {
                         val openChatId by openChatRequest.collectAsStateWithLifecycle()
                         val openLink by openLinkRequest.collectAsStateWithLifecycle()
@@ -139,6 +142,7 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         MissingCredentialsScreen()
+                    }
                     }
                 }
             }
