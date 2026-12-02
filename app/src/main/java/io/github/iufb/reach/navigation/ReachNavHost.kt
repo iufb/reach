@@ -23,6 +23,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import io.github.iufb.reach.ailab.AiLabScreen
 import io.github.iufb.reach.auth.AuthState
 import android.widget.Toast
 import androidx.compose.runtime.CompositionLocalProvider
@@ -110,6 +111,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object ContactSyncRoute
 @Serializable data object BlockedRoute
 @Serializable data object ComponentsRoute
+/** «AI-лаборатория» (#558, debug): `chatId`/`messageId` — взять историю чата до этого сообщения; 0 — пустой вход. */
+@Serializable data class AiLabRoute(val chatId: Long = 0, val messageId: Long = 0)
 @Serializable data class NewChatRoute(val channel: Boolean)
 @Serializable data class MembersRoute(val chatId: Long)
 @Serializable data class AdminRightsRoute(val chatId: Long, val userId: Long)
@@ -237,6 +240,7 @@ fun ReachNavHost(
                                         onOpenBlocked = { navController.navigate(BlockedRoute) },
                                         // Каталог компонентов — только для проверки дизайна в debug-сборках
                                         onOpenComponents = if (BuildConfig.DEBUG) ({ navController.navigate(ComponentsRoute) }) else null,
+                                        onOpenAiLab = if (BuildConfig.DEBUG) ({ navController.navigate(AiLabRoute()) }) else null,
                                     )
                                 },
                             )
@@ -281,6 +285,7 @@ fun ReachNavHost(
                             onOpenThread = { chatId, threadId -> navController.navigate(ChatRoute(chatId, threadId = threadId)) },
                             onSearch = { navController.navigate(SearchRoute(it)) },
                             onOpenFontSettings = { navController.navigate(FontRoute) },
+                            onOpenAiLab = if (BuildConfig.DEBUG) ({ chatId, messageId -> navController.navigate(AiLabRoute(chatId, messageId)) }) else null,
                         )
                     }
                     composable<ScheduledRoute> { ScheduledScreen(onBack = { navController.popBackStack() }) }
@@ -328,6 +333,7 @@ fun ReachNavHost(
                     }
                     composable<EditProfileRoute> { EditProfileScreen(onBack = { navController.popBackStack() }) }
                     composable<ComponentsRoute> { ComponentCatalogScreen(onBack = { navController.popBackStack() }) }
+                    composable<AiLabRoute> { AiLabScreen(onBack = { navController.popBackStack() }) }
                     composable<BlockedRoute> { BlockedScreen(onBack = { navController.popBackStack() }) }
                     composable<CallRoute> { CallScreen(onBack = { navController.popBackStack() }) }
                     composable<ContactSyncRoute> { ContactSyncScreen(onBack = { navController.popBackStack() }) }

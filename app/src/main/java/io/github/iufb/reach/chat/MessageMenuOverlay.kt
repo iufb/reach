@@ -171,7 +171,7 @@ internal fun MessageMenuOverlay(state: MessageMenuOverlayState, menu: MessageMen
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                 )
                 // Раскрытые реакции закрывают меню, но его высота остаётся в расчёте — пузырь не прыгает
-                Box(Modifier.layoutId(ID_MENU)) { if (!expanded) ActionCard(current, interactions) else ActionCardSpace(current) }
+                Box(Modifier.layoutId(ID_MENU)) { if (!expanded) ActionCard(current, interactions) else ActionCardSpace(current, aiLab = interactions.onOpenAiLab != null) }
             },
             modifier = Modifier.fillMaxSize(),
         ) { measurables, constraints ->
@@ -290,13 +290,13 @@ private fun ReactionButton(key: ReactionKey, chosen: Boolean, onPick: (ReactionK
 
 /** Пустое место размером с карточку действий (пока раскрыты реакции). */
 @Composable
-private fun ActionCardSpace(menu: MessageMenu) {
-    Box(Modifier.width(MENU_WIDTH).height(ROW_HEIGHT * menuRowCount(menu.actions)))
+private fun ActionCardSpace(menu: MessageMenu, aiLab: Boolean) {
+    Box(Modifier.width(MENU_WIDTH).height(ROW_HEIGHT * menuRowCount(menu.actions, aiLab)))
 }
 
-private fun menuRowCount(actions: MessageActions): Int = listOf(
+private fun menuRowCount(actions: MessageActions, aiLab: Boolean): Int = listOf(
     actions.canReply, actions.canEdit, actions.copyText != null, actions.canPin, actions.canForward,
-    actions.canRetractVote, actions.canStopPoll, actions.canInstallFont, BuildConfig.DEBUG, true, actions.canDelete,
+    actions.canRetractVote, actions.canStopPoll, actions.canInstallFont, BuildConfig.DEBUG, aiLab, true, actions.canDelete,
 ).count { it }
 
 /** Карточка действий: строки «название — значок справа», разделители, «Удалить» красным последним. */
@@ -338,6 +338,15 @@ private fun ActionCard(menu: MessageMenu, interactions: MessageInteractions) {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, message.debugDump()))) }
                     Toast.makeText(context, R.string.message_debug_copied, Toast.LENGTH_SHORT).show()
                     interactions.onDismissMenu()
+                },
+            )
+        }
+        // AI-лаборатория на истории до этого сообщения (#558) — только в debug-сборках
+        interactions.onOpenAiLab?.let { open ->
+            add(
+                MenuRow(R.string.ai_lab, R.drawable.ic_star) {
+                    interactions.onDismissMenu()
+                    open(message)
                 },
             )
         }

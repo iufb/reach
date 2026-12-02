@@ -181,6 +181,8 @@ fun ChatScreen(
     onOpenCall: () -> Unit = {},
     /** Открыть другой чат на сообщении (тап по плашке «сейчас играет», #487). */
     onOpenMessage: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
+    /** «AI-лаборатория» из меню сообщения (#558); `null` — пункта нет (не debug). */
+    onOpenAiLab: ((chatId: Long, messageId: Long) -> Unit)? = null,
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val startCall = rememberStartCall(onStarted = onOpenCall)
@@ -432,6 +434,12 @@ fun ChatScreen(
             },
             interactions = MessageInteractions(
                 menu = menu,
+                onOpenAiLab = onOpenAiLab?.let { open ->
+                    { message: Message ->
+                        val current = chat
+                        if (current != null) open(current.id, message.id)
+                    }
+                },
                 onCallBack = { video -> callBack(video) },
                 onOpenMenu = viewModel::openMenu,
                 onDismissMenu = viewModel::closeMenu,
@@ -852,6 +860,8 @@ internal class MessageInteractions(
     val senders: Map<Sender, SenderInfo> = emptyMap(),
     /** Права сервера на правку (свайп вправо, #494). */
     val canEdit: suspend (Message) -> Boolean = { false },
+    /** «AI-лаборатория» на истории до сообщения (#558, debug); `null` — пункта нет. */
+    val onOpenAiLab: ((Message) -> Unit)? = null,
 ) {
     /** Меню, если оно открыто именно для [message]. */
     fun menuFor(message: Message): MessageMenu? = menu?.takeIf { it.message.id == message.id }
