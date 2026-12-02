@@ -10,8 +10,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -33,17 +36,23 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -62,6 +71,10 @@ import io.github.iufb.reach.media.rememberVideoPlayers
 import io.github.iufb.reach.ui.components.ContainedLoadingIndicator
 import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
 import io.github.iufb.reach.ui.theme.ReachMotion
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.flow.first
 
 /**
@@ -85,7 +98,10 @@ internal fun VideoNoteView(
     pressSource: InteractionSource? = null,
 ) {
     val rules = currentAutoDownloadRules()
+    val player = rememberAudioPlayer()
     var requested by remember(note.file) { mutableStateOf(false) }
+    /** Доля, к которой ведут ползунок; `null` — не перематывают. */
+    var scrub by remember(note.file) { mutableStateOf<Float?>(null) }
     val autoPlay = requested || rules.allows(MediaKind.Video, note.size)
     val animate = rememberAnimationsEnabled()
     val screenWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
@@ -130,7 +146,7 @@ internal fun VideoNoteView(
             if (playback != null) QueueNoteSurface()
             else if (autoPlay) InlineNotePlayer(note)
         }
-        val paused = playback != null && !playback.isPlaying && !playback.isBuffering
+        val paused = playback != null && !playback.isPlaying && !playback.isBuffering && scrub == null
         AnimatedVisibility(
             visible = paused,
             enter = fadeIn(ReachMotion.defaultEffects()) + scaleIn(ReachMotion.fastSpatial(), initialScale = 0.6f),
@@ -151,20 +167,21 @@ internal fun VideoNoteView(
         if (playback?.isBuffering == true) {
             ContainedLoadingIndicator(color = Color.White, containerColor = Color.Black.copy(alpha = SCRIM_ALPHA))
         }
+        // Кольцо прогресса с ползунком; ведёшь пальцем по краю — перемотка (#513)
         if (playback != null) {
-            val color = MaterialTheme.colorScheme.primary
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = RING_WIDTH.toPx()
-                drawArc(
-                    color = color,
-                    startAngle = -90f,
-                    sweepAngle = 360f * playback.progress,
-                    useCenter = false,
-                    topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
-                    size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
-            }
+            NoteRing(
+                progress = scrub ?: playback.progress,
+                onScrub = { scrub = it },
+                onScrubEnd = { fraction, resume ->
+                    player.seekTo(fraction)
+                    if (resume) player.resume()
+                    scrub = null
+                },
+                onScrubStart = { wasPlaying ->
+                    if (wasPlaying) player.pause()
+                },
+                isPlaying = playback.isPlaying,
+            )
         }
         if (!autoPlay && playback == null) {
             DownloadBadge(note.size, onClick = { requested = true })
@@ -174,7 +191,8 @@ internal fun VideoNoteView(
             note.duration.toLong()
         } else {
             val total = playback.durationMs.takeIf { it > 0 } ?: (note.duration * 1000L)
-            ((total - playback.positionMs).coerceAtLeast(0) + 999) / 1000
+            val position = scrub?.let { (it * total).toLong() } ?: playback.positionMs
+            ((total - position).coerceAtLeast(0) + 999) / 1000
         }
         Row(
             Modifier
@@ -217,6 +235,79 @@ private fun InlineNotePlayer(note: VideoNoteInfo) {
     PlayerSurface(player)
 }
 
+/**
+ * Кольцо прогресса как в Telegram iOS: полупрозрачная дорожка по краю, белая заливка и точка-ползунок.
+ * Касание у края (полоса [RING_TOUCH]) — перемотка: ползунок следует за углом пальца, на время
+ * перемотки видео на паузе ([onScrubStart] получает, играло ли оно), по отпусканию — [onScrubEnd].
+ * Касание ближе к центру кольцо не трогает: его получает тап по кружку (пауза, меню).
+ */
+@Composable
+private fun NoteRing(
+    progress: Float,
+    isPlaying: Boolean,
+    onScrubStart: (wasPlaying: Boolean) -> Unit,
+    onScrub: (Float) -> Unit,
+    onScrubEnd: (fraction: Float, resume: Boolean) -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val playing by rememberUpdatedState(isPlaying)
+    val start by rememberUpdatedState(onScrubStart)
+    val scrub by rememberUpdatedState(onScrub)
+    val end by rememberUpdatedState(onScrubEnd)
+    var dragging by remember { mutableStateOf(false) }
+    val knobGrow by animateFloatAsState(if (dragging) 1f else 0f, ReachMotion.fastSpatial(), label = "ringKnob")
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val radius = size.width / 2f
+                    if ((down.position - center).getDistance() < radius - RING_TOUCH.toPx()) return@awaitEachGesture
+                    down.consume()
+                    dragging = true
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    val resume = playing
+                    start(resume)
+                    var fraction = angleFraction(down.position - center)
+                    scrub(fraction)
+                    drag(down.id) {
+                        it.consume()
+                        val next = angleFraction(it.position - center)
+                        // Через верх кольца не перескакиваем: у конца держим 1, у начала — 0
+                        fraction = when {
+                            fraction > WRAP_GUARD_HIGH && next < WRAP_GUARD_LOW -> 1f
+                            fraction < WRAP_GUARD_LOW && next > WRAP_GUARD_HIGH -> 0f
+                            else -> next
+                        }
+                        scrub(fraction)
+                    }
+                    dragging = false
+                    end(fraction, resume)
+                }
+            },
+    ) {
+        val stroke = RING_WIDTH.toPx()
+        val inset = stroke / 2 + RING_INSET.toPx()
+        val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+        val topLeft = Offset(inset, inset)
+        drawArc(Color.White.copy(alpha = RING_TRACK_ALPHA), 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
+        val sweep = 360f * progress.coerceIn(0f, 1f)
+        drawArc(Color.White, -90f, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+        val angle = Math.toRadians((sweep - 90f).toDouble())
+        val r = arcSize.width / 2
+        val knob = Offset(center.x + r * cos(angle).toFloat(), center.y + r * sin(angle).toFloat())
+        drawCircle(Color.White, RING_KNOB.toPx() + RING_KNOB_GROW.toPx() * knobGrow, knob)
+    }
+}
+
+/** Доля круга по часовой стрелке от верхней точки (0..1) для смещения [v] от центра. */
+private fun angleFraction(v: Offset): Float {
+    val turn = atan2(v.x, -v.y) / (2 * PI).toFloat()
+    return if (turn < 0) turn + 1f else turn
+}
+
 /** Картинка кружка из общего плеера: звук и видео — один плеер, поэтому они не расходятся. */
 @Composable
 private fun QueueNoteSurface() {
@@ -253,4 +344,13 @@ private const val PRESSED_SCALE = 0.96f
 private val PAUSED_BADGE = 56.dp
 private val PAUSED_ICON = 28.dp
 private const val SCRIM_ALPHA = 0.45f
-private val RING_WIDTH = 3.dp
+private val RING_WIDTH = 4.dp
+/** Отступ кольца от края видео, чтобы ползунок не обрезался. */
+private val RING_INSET = 6.dp
+private val RING_KNOB = 6.dp
+private val RING_KNOB_GROW = 3.dp
+/** Ширина полосы у края, касание в которой начинает перемотку. */
+private val RING_TOUCH = 40.dp
+private const val RING_TRACK_ALPHA = 0.35f
+private const val WRAP_GUARD_LOW = 0.25f
+private const val WRAP_GUARD_HIGH = 0.75f
