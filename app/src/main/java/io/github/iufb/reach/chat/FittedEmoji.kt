@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import io.github.iufb.reach.chats.withoutRedundantVs16
 
 /**
  * Шрифтовой эмодзи, чей рисунок по размеру и центру совпадает с лицом анимированного эмодзи (#372):
@@ -45,7 +46,7 @@ internal fun FittedEmoji(emoji: String, box: Dp, faceFraction: Float, modifier: 
     val fontPx = with(density) { face.toPx() } / ink.size
     Box(modifier.size(box), contentAlignment = Alignment.Center) {
         Text(
-            emoji,
+            emoji.withoutRedundantVs16(),
             // Без лишних полей шрифта: центр рисунка сдвигаем ровно в центр холста
             Modifier
                 .wrapContentSize(unbounded = true)

@@ -1,6 +1,7 @@
 package io.github.iufb.reach.chats
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class EmojiCountTest {
@@ -96,5 +97,19 @@ class EmojiCountTest {
         // Запасной текст кастомного эмодзи может быть любым — считается один эмодзи
         val text = "ab"
         assertEquals(1, count(text, listOf(TextSpan(0, 2, SpanKind.CustomEmoji(1)))))
+    }
+
+    @Test fun redundantVs16IsReplacedForDisplay() {
+        // 🤣 цветной и без VS16 — селектор от iOS заменяется word joiner той же длины
+        assertEquals("🤣\u2060🤣\u2060", "🤣\uFE0F🤣\uFE0F".withoutRedundantVs16())
+        // ❤ без VS16 — текстовый символ, селектор нужен
+        assertEquals("❤\uFE0F", "❤\uFE0F".withoutRedundantVs16())
+        // Keycap: цифра + VS16 + U+20E3 — не трогаем
+        assertEquals("1\uFE0F\u20E3", "1\uFE0F\u20E3".withoutRedundantVs16())
+        // Перед ZWJ VS16 — часть последовательности
+        assertEquals("😶\uFE0F\u200D🌫", "😶\uFE0F\u200D🌫".withoutRedundantVs16())
+        // Без VS16 — та же строка
+        val plain = "привет 🤣"
+        assertSame(plain, plain.withoutRedundantVs16())
     }
 }
