@@ -339,9 +339,6 @@ private fun PanelTabs(
                     .padding(top = 2.dp, bottom = 6.dp)
                     .width(TABS_WIDTH),
             )
-                        .padding(top = 2.dp, bottom = 6.dp, end = 12.dp),
-                )
-            }
         }
     }
 }
