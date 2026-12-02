@@ -346,6 +346,7 @@ fun ChatScreen(
                 is ChatScope.Topic -> scopeInfo?.title.orEmpty()
             },
             threadRoot = scopeInfo?.root.orEmpty(),
+            comments = viewModel.scope is ChatScope.Thread,
             selectionBar = selectionActions?.let { actions ->
                 SelectionControls(
                     actions,
@@ -500,6 +501,8 @@ private fun ChatContent(
     scopeTitle: String? = null,
     /** Пост, к которому комментарии: над самым старым комментарием. */
     threadRoot: List<Message> = emptyList(),
+    /** Открыты комментарии к посту: заглушки — чужие сообщения с именами, а не переписка. */
+    comments: Boolean = false,
     /** Личка с заблокированным: кнопка вместо поля ввода. */
     unblock: (() -> Unit)? = null,
     /** Режим выбора: своя шапка и панель действий вместо поля ввода; `null` — обычный чат. */
@@ -575,13 +578,13 @@ private fun ChatContent(
             SkeletonCrossfade(
                 loading = !state.opened || chat == null,
                 modifier = Modifier.fillMaxSize(),
-                skeleton = { ChatSkeleton(isChannel = chat?.kind == ChatKind.Channel, contentPadding = padding) },
+                skeleton = { ChatSkeleton(skeletonFeed(chat, comments), contentPadding = padding) },
             ) {
                 if (chat != null) {
                     CompositionLocalProvider(LocalMediaViewport provides viewport) {
                         MessageList(
                             chat, state, senders, interactions, onLoadOlder, onLoadNewer, onVisibleMessagesChange,
-                            Modifier.fillMaxSize().glassSource(), padding, threadRoot,
+                            Modifier.fillMaxSize().glassSource(), padding, threadRoot, comments,
                             // Счётчик чата — не треда и не топика: в них бейдж врал бы
                             unread = if (scopeTitle == null) chat.unreadCount else 0,
                             onJumpToLatest = onJumpToLatest,
@@ -919,6 +922,13 @@ private sealed interface Item {
     }
 }
 
+/** Вид заглушек ленты: комментарии, посты канала или обычная переписка. */
+private fun skeletonFeed(chat: Chat?, comments: Boolean): SkeletonFeed = when {
+    comments -> SkeletonFeed.Comments
+    chat?.kind == ChatKind.Channel -> SkeletonFeed.Channel
+    else -> SkeletonFeed.Chat
+}
+
 private fun buildItems(state: ChatHistory.State, isGroup: Boolean, zone: ZoneId = ZoneId.systemDefault()): List<Item> = buildList {
     val messages = state.messages
     fun day(m: Message) = Dates.at(m.date.toLong(), zone).toLocalDate()
@@ -957,6 +967,7 @@ private fun MessageList(
     modifier: Modifier,
     contentPadding: PaddingValues,
     threadRoot: List<Message> = emptyList(),
+    comments: Boolean = false,
     unread: Int = 0,
     onJumpToLatest: () -> Unit = {},
 ) {
@@ -1059,7 +1070,7 @@ private fun MessageList(
         if (loadingOlder) {
             // Подгрузка старых: пузыри-заглушки над лентой
             items(LOAD_OLDER_SKELETONS, key = { "loading:$it" }, contentType = { "skeleton" }) { index ->
-                SkeletonBubbleRow(index + 1, isChannel)
+                SkeletonBubbleRow(index + 1, skeletonFeed(chat, comments))
             }
         }
     }
