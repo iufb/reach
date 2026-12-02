@@ -19,13 +19,14 @@ import io.github.iufb.reach.files.FilesRepository
 import io.github.iufb.reach.files.TdFileFetcher
 import io.github.iufb.reach.fonts.DeviceFonts
 import io.github.iufb.reach.media.AutoDownload
+import io.github.iufb.reach.media.EarpieceRouting
 import io.github.iufb.reach.notifications.Notifier
 import io.github.iufb.reach.push.PushRegistrar
+import io.github.iufb.reach.ui.ExpressiveFlags
 import io.github.iufb.reach.ui.PerfFlags
 import io.github.iufb.reach.ui.format.AppLanguages
 import io.github.iufb.reach.users.UsersRepository
 import javax.inject.Inject
-import io.github.iufb.reach.ui.ExpressiveFlags
 
 @HiltAndroidApp
 class ReachApp : Application(), SingletonImageLoader.Factory {
@@ -58,6 +59,7 @@ class ReachApp : Application(), SingletonImageLoader.Factory {
     // Свои шрифты (#252) собираются синхронно при инъекции в super.onCreate(), до первого кадра;
     // время загрузки — в логе «Reach»
     @Inject lateinit var deviceFonts: DeviceFonts
+    @Inject lateinit var earpiece: EarpieceRouting
 
     override fun onCreate() {
         super.onCreate()
@@ -76,6 +78,7 @@ class ReachApp : Application(), SingletonImageLoader.Factory {
         pushRegistrar.start()
         autoDownload.start()
         contactSync.start()
+        earpiece.start()
     }
 
     /** Coil умеет грузить [io.github.iufb.reach.files.TdFile] через TDLib. */
