@@ -78,8 +78,7 @@ import io.github.iufb.reach.presence.activityText
 import io.github.iufb.reach.ui.components.OnlineAvatar
 import io.github.iufb.reach.ui.components.BackPill
 import io.github.iufb.reach.ui.components.GlassScope
-import io.github.iufb.reach.ui.components.PillGroup
-import io.github.iufb.reach.ui.components.PillGroupIcon
+import io.github.iufb.reach.ui.components.PillIconButton
 import io.github.iufb.reach.ui.components.ReachTopBar
 import io.github.iufb.reach.ui.components.SearchButton
 import io.github.iufb.reach.ui.components.SkeletonBox
@@ -137,7 +136,6 @@ fun ChatsScreen(
         onOpenArchive = onOpenArchive,
         onBack = onBack,
         onOpenSearch = onOpenSearch,
-        onOpenSaved = viewModel::openSavedMessages,
         onSelectTab = onSelectTab,
         onNewMessage = onNewMessage,
         tabs = tabs,
@@ -172,7 +170,6 @@ private fun ChatsContent(
     onOpenArchive: () -> Unit = {},
     onBack: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
-    onOpenSaved: () -> Unit = {},
     onSelectTab: (MainTab) -> Unit = {},
     onNewMessage: () -> Unit = {},
     tabs: List<FolderTab> = emptyList(),
@@ -205,7 +202,7 @@ private fun ChatsContent(
                 ReachTopBar(
                     title = stringResource(if (isArchive) R.string.archive_title else R.string.chats_title),
                     navigation = if (isArchive) ({ BackPill(onBack) }) else null,
-                    actions = { if (!isArchive) ChatsActions(loggingOut, onOpenSaved, onNewMessage) },
+                    actions = { if (!isArchive) ChatsActions(loggingOut, onNewMessage) },
                 )
                 io.github.iufb.reach.chat.NowPlayingBar(onOpenMessage)
             }
@@ -226,17 +223,17 @@ private fun ChatsContent(
     }
 }
 
-/** Справа в шапке: «Избранное» и «новое сообщение» (контакт, группа, канал). */
+/**
+ * Справа в шапке: «новое сообщение» (контакт, группа, канал). «Избранное» отсюда убрано по просьбе
+ * владельца — оно есть закреплённым чатом в списке.
+ */
 @Composable
-private fun ChatsActions(loggingOut: Boolean, onOpenSaved: () -> Unit, onNewMessage: () -> Unit) {
-    PillGroup {
-        PillGroupIcon(painterResource(R.drawable.ic_bookmark), stringResource(R.string.saved_messages), onOpenSaved)
-        PillGroupIcon(
-            painterResource(R.drawable.ic_edit),
-            stringResource(R.string.chats_create),
-            onClick = { if (!loggingOut) onNewMessage() },
-        )
-    }
+private fun ChatsActions(loggingOut: Boolean, onNewMessage: () -> Unit) {
+    PillIconButton(
+        painterResource(R.drawable.ic_edit),
+        stringResource(R.string.chats_create),
+        onClick = { if (!loggingOut) onNewMessage() },
+    )
 }
 
 /** Папки — капсулы под поиском; у каждой число непрочитанных чатов со звуком. */
