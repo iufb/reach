@@ -435,6 +435,7 @@
     <string name="emoji_open">Эмодзи</string>
     <string name="emoji_keyboard">Клавиатура</string>
     <string name="emoji_search">Поиск эмодзи</string>
+    <string name="emoji_backspace">Стереть</string>
     <string name="emoji_recent">Недавние</string>
     <string name="emoji_nothing_found">Ничего не нашлось</string>
     <string name="stickers_tab">Стикеры</string>

@@ -404,6 +404,7 @@
     <string name="emoji_open">Emoji</string>
     <string name="emoji_keyboard">Keyboard</string>
     <string name="emoji_search">Search Emoji</string>
+    <string name="emoji_backspace">Delete</string>
     <string name="emoji_recent">Recent</string>
     <string name="emoji_nothing_found">No emoji found</string>
     <string name="stickers_tab">Stickers</string>
