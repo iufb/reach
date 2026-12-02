@@ -101,10 +101,7 @@ class AudioPlayer @Inject constructor(
     val player: ExoPlayer by lazy {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(ProgressiveMediaSource.Factory(TdFileDataSource.Factory(td)))
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-                /* handleAudioFocus = */ true,
-            )
+            .setAudioAttributes(MEDIA_ATTRIBUTES, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .build()
             .also {
@@ -166,6 +163,14 @@ class AudioPlayer @Inject constructor(
         val duration = _state.value.durationMs.takeIf { it > 0 } ?: return
         player.seekTo((fraction.coerceIn(0f, 1f) * duration).toLong())
         publish()
+    }
+
+    /**
+     * Разговорный динамик у уха (#516, [EarpieceRouting]): звук как у звонка, иначе система оставит его
+     * в основном динамике. Обратно — обычное медиа.
+     */
+    fun setEarpiece(on: Boolean) {
+        player.setAudioAttributes(if (on) SPEECH_ATTRIBUTES else MEDIA_ATTRIBUTES, /* handleAudioFocus = */ true)
     }
 
     /**
@@ -275,5 +280,9 @@ class AudioPlayer @Inject constructor(
         const val PREFS = "audio_player"
         const val KEY_SPEED = "speed"
         val SPEEDS = listOf(1f, 1.5f, 2f)
+        val MEDIA_ATTRIBUTES: AudioAttributes =
+            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
+        val SPEECH_ATTRIBUTES: AudioAttributes =
+            AudioAttributes.Builder().setUsage(C.USAGE_VOICE_COMMUNICATION).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build()
     }
 }
