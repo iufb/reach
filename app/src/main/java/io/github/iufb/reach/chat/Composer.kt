@@ -463,13 +463,13 @@ private const val SEND_PRESS_CORNER = 22f
 /**
  * «Живая» кнопка «Отправить» (#528) — те же фигуры, что у большого круга записи ([LivelyCircle]), но слабее:
  * доля «печенья» (у записи от 0,55), прибавка облака к радиусу и его дыхание (у записи 0,06 + 0,06),
- * прозрачность облака (у записи 0,24); вращение и дыхание вдвое медленнее.
+ * прозрачность облака (у записи 0,24); вращение и дыхание — как у записи. Облако выходит за кнопку
+ * не больше чем на 4 dp — меньше зазора до скрепки.
  */
-private const val SEND_COOKIE = 0.3f
-private const val SEND_CLOUD_BASE = 0.04f
-private const val SEND_CLOUD_BREATH = 0.05f
-private const val SEND_CLOUD_ALPHA = 0.14f
-private const val SEND_SLOWDOWN = 2
+private const val SEND_COOKIE = 0.45f
+private const val SEND_CLOUD_BASE = 0.08f
+private const val SEND_CLOUD_BREATH = 0.08f
+private const val SEND_CLOUD_ALPHA = 0.2f
 private const val SEND_LIVE_IN_MS = 450
 
 /** Отступ текста в поле: строка bodyLarge плюс два отступа — ровно [PillHeight]. */
@@ -491,7 +491,7 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit, menu: SendMenu?, k
     // Пока кнопка активна, она чуть «живёт», как большой круг записи, только намного слабее (#528):
     // лёгкое «печенье» вращается, вокруг дышит бледное облако. Разгоняется при появлении и гаснет,
     // когда кнопка выключается (текст стёрли). Всё читается только при отрисовке — без перекомпоновки
-    val lively = if (rememberAnimationsEnabled()) rememberLivelyCircle(SPIN_MS * SEND_SLOWDOWN, BREATH_MS * SEND_SLOWDOWN) else null
+    val lively = if (rememberAnimationsEnabled()) rememberLivelyCircle(SPIN_MS, BREATH_MS) else null
     val live = remember { Animatable(0f) }
     val liveTarget = enabled && lively != null
     LaunchedEffect(liveTarget) {
