@@ -99,6 +99,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.iufb.reach.R
+import io.github.iufb.reach.ai.DraftEdit
+import io.github.iufb.reach.ai.EditAction
 import io.github.iufb.reach.ui.components.ActionSheet
 import io.github.iufb.reach.ui.components.SheetAction
 import io.github.iufb.reach.chats.LinkPreview
@@ -154,6 +156,8 @@ internal class ComposerState(
     val drop: MediaDropState? = null,
     /** Брошенные картинки: скопировать и прикрепить, затем вызвать `done`. */
     val onAttachImages: (uris: List<android.net.Uri>, granted: Boolean, done: () -> Unit) -> Unit = { _, _, done -> done() },
+    /** Правка черновика на устройстве (#566); `null` — недоступна. */
+    val edit: ComposerEdit? = null,
 )
 
 /** Варианты отправки из меню кнопки «отправить». */
@@ -326,8 +330,16 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
     val selection = field.selection
     val showMentions = token != null && state.mentionSuggestions.isNotEmpty()
     val colors = ReachTheme.colors
+    var editMenu by remember { mutableStateOf(false) }
+    val edit = state.edit
+    val proposal = edit?.proposal
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            if (edit != null && proposal != null) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).glass(RoundedCornerShape(EXTRAS_CORNER))) {
+                    EditPreview(proposal, edit)
+                }
+            }
             if (showMentions || !selection.collapsed) {
                 Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).glass(RoundedCornerShape(EXTRAS_CORNER))) {
                     if (showMentions && token != null) {
@@ -442,6 +454,10 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     },
                                 )
                                 Row(Modifier.padding(end = 4.dp, bottom = (PillHeight - FIELD_ICON) / 2)) {
+                                    // ✦ Правки — с третьего слова, не при редактировании своего сообщения (E1)
+                                    if (edit != null && state.editing == null && wordCount(field.text) >= DraftEdit.MIN_WORDS) {
+                                        EditButton { editMenu = true }
+                                    }
                                     state.silent?.let { silent -> SilentToggle(silent, state.onToggleSilent) }
                                     EmojiToggle(emoji.open, stickers = emoji.tab == PanelTab.Stickers) {
                                         if (emoji.open) {
@@ -512,6 +528,8 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                             onClick = state.onSend,
                             // Меню — только для набранного текста, не для правки
                             menu = state.sendMenu?.takeIf { state.editing == null && canSend },
+                            onEditFix = edit?.let { e -> { e.onAction(EditAction.Fix) } },
+                            onRewrite = edit?.let { { editMenu = true } },
                             // Уходящая кнопка (текст стёрли) гаснет синей, а не серой «выключенной»
                             keepAccent = transition.targetState == EnterExitState.PostExit,
                         )
@@ -519,6 +537,9 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                 }
             }
         }
+    }
+    if (editMenu && edit != null) {
+        EditMenu(onAction = edit.onAction, onDismiss = { editMenu = false })
     }
     linkFor?.let { range ->
         LinkDialog(
@@ -552,7 +573,15 @@ private val FIELD_TEXT_PADDING = 11.dp
 
 /** «Отправить»: тап — отправка, долгое нажатие — меню вариантов ([SendMenu]). */
 @Composable
-private fun SendButton(enabled: Boolean, onClick: () -> Unit, menu: SendMenu?, keepAccent: Boolean = false) {
+private fun SendButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    menu: SendMenu?,
+    keepAccent: Boolean = false,
+    /** Правка из меню «Отправить» (E3, #566); `null` — недоступна. */
+    onEditFix: (() -> Unit)? = null,
+    onRewrite: (() -> Unit)? = null,
+) {
     var open by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -630,6 +659,8 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit, menu: SendMenu?, k
         // Как в Telegram iOS: долгий тап по «Отправить» — лист вариантов отправки
         ActionSheet(
             actions = buildList {
+                onEditFix?.let { add(SheetAction(stringResource(R.string.ai_edit_fix), onClick = it)) }
+                onRewrite?.let { add(SheetAction(stringResource(R.string.ai_edit_rewrite), onClick = it)) }
                 add(SheetAction(stringResource(R.string.send_silent), onClick = menu.onSilent))
                 menu.onSchedule?.let { schedule ->
                     add(SheetAction(stringResource(R.string.send_scheduled)) { picking = true })
@@ -900,3 +931,5 @@ private const val RIPPLE_ALPHA = 0.3f
 private val RIPPLE_START = 10.dp
 private const val THUMB_POP_FROM = 0.7f
 private const val PENDING_ALPHA = 0.18f
+/** Слова в черновике — ✦ Правки появляется с [DraftEdit.MIN_WORDS]. */
+private fun wordCount(text: String): Int = text.split(Regex("\\s+")).count { it.isNotBlank() }

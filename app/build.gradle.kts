@@ -167,6 +167,7 @@ dependencies {
     implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.mlkit.genai.prompt)
+    implementation(libs.mlkit.genai.speech)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.video)

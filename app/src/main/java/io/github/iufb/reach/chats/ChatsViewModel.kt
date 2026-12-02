@@ -51,7 +51,27 @@ class ChatsViewModel @Inject constructor(
     users: UsersRepository,
     savedStateHandle: SavedStateHandle,
     private val historyPrefetch: HistoryPrefetch,
+    val ai: io.github.iufb.reach.ai.OnDeviceAi,
+    aiSettings: io.github.iufb.reach.ai.AiSettings,
+    retellImpl: io.github.iufb.reach.ai.Retell,
 ) : ViewModel() {
+
+    /** Пересказ из меню чата (#565). */
+    val retell = io.github.iufb.reach.ai.RetellController(viewModelScope, retellImpl, ai)
+
+    val canRetell: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(aiSettings.state, ai.status) { prefs, status ->
+        prefs.retellOn && status != io.github.iufb.reach.ai.ModelStatus.Checking && status != io.github.iufb.reach.ai.ModelStatus.Unsupported
+    }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+    fun retellChat(chat: Chat) {
+        dismissMenu()
+        retell.start(chat.id)
+    }
+
+    fun markRead(chatId: Long) {
+        val chat = chatsRepository.chats.value[chatId] ?: return
+        setUnread(chat, false)
+    }
 
     /** Кто что делает в чатах: «печатает…» вместо последнего сообщения. */
     val activities: StateFlow<Map<Long, Map<Sender, ActivityKind>>> = presence.activities

@@ -52,6 +52,10 @@ internal fun VoiceNoteView(
     onToggle: () -> Unit,
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    /** Расшифровка на устройстве (#568); `null` — ещё не просили. */
+    transcript: io.github.iufb.reach.ai.Transcript? = null,
+    /** «→А»; `null` — Расшифровка недоступна или TDLib уже дал текст. */
+    onTranscribe: (() -> Unit)? = null,
 ) {
     val playing = playback?.isPlaying == true
     // Голосовые маленькие: если правила разрешают — качаем заранее, тогда ▶ стартует мгновенно
@@ -84,7 +88,7 @@ internal fun VoiceNoteView(
                         .width(WAVEFORM_WIDTH)
                         .height(28.dp),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.width(WAVEFORM_WIDTH), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     val seconds = if (playback != null) playback.positionMs / 1000 else voice.duration.toLong()
                     Text(
                         formatDuration(seconds),
@@ -94,8 +98,25 @@ internal fun VoiceNoteView(
                     if (!isListened) {
                         Box(Modifier.size(6.dp).background(bubbleStyle().accent, CircleShape))
                     }
+                    if (onTranscribe != null && voice.transcript == null) {
+                        Box(Modifier.weight(1f))
+                        TranscribeButton(
+                            transcript,
+                            onClick = onTranscribe,
+                            tint = bubbleStyle().accent,
+                            background = bubbleStyle().accent.copy(alpha = 0.14f),
+                        )
+                    }
                 }
             }
+        }
+        if (transcript != null && voice.transcript == null && (transcript.expanded || transcript.running)) {
+            TranscriptText(
+                transcript,
+                color = androidx.compose.ui.graphics.Color.Unspecified,
+                secondary = bubbleStyle().secondary,
+                modifier = Modifier.padding(top = 6.dp).width(WAVEFORM_WIDTH + 52.dp),
+            )
         }
         voice.transcript?.let {
             Text(
