@@ -14,10 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,77 +31,40 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.media3.common.Player
 import io.github.iufb.reach.chats.VideoNoteInfo
 import io.github.iufb.reach.chats.formatDuration
+import io.github.iufb.reach.media.AudioState
 import io.github.iufb.reach.media.MediaKind
 import io.github.iufb.reach.media.currentAutoDownloadRules
+import io.github.iufb.reach.media.rememberAudioPlayer
 import io.github.iufb.reach.media.rememberVideoPlayers
-import kotlinx.coroutines.delay
-
-/** Режим кружка: в ленте беззвучно по кругу, по тапу — со звуком с начала, повторный тап — пауза. */
-@Stable
-internal class VideoNoteState {
-    enum class Mode { Inline, Playing, Paused }
-
-    var mode by mutableStateOf(Mode.Inline)
-        private set
-
-    /** Тап: возвращает `true`, если начался просмотр со звуком с начала. */
-    fun toggle(): Boolean {
-        val started = mode == Mode.Inline
-        mode = when (mode) {
-            Mode.Inline, Mode.Paused -> Mode.Playing
-            Mode.Playing -> Mode.Paused
-        }
-        return started
-    }
-
-    fun finish() {
-        mode = Mode.Inline
-    }
-}
-
-@Composable
-internal fun rememberVideoNoteState(note: VideoNoteInfo): VideoNoteState = remember(note.file) { VideoNoteState() }
 
 /**
- * Видеокружок без пузыря (PRODUCT.md §4.4). Тапы обрабатывает вызывающий через [state]:
- * так долгое нажатие и выделение работают как у остальных сообщений.
+ * Видеокружок без пузыря (PRODUCT.md §4.4). Тапы обрабатывает вызывающий: так долгое нажатие и
+ * выделение работают как у остальных сообщений.
+ *
+ * В ленте кружок беззвучно крутится по кругу. Со звуком он играет в общей очереди воспроизведения
+ * ([io.github.iufb.reach.media.AudioPlayer], #511): [playback] не `null`, пока этот кружок в ней
+ * текущий, и тогда картинка идёт из того же плеера, что и звук.
  * [isViewed] — у входящих непросмотренных рядом с длительностью точка.
  */
 @Composable
-internal fun VideoNoteView(note: VideoNoteInfo, state: VideoNoteState, isViewed: Boolean, modifier: Modifier = Modifier) {
+internal fun VideoNoteView(note: VideoNoteInfo, playback: AudioState?, isViewed: Boolean, modifier: Modifier = Modifier) {
     val rules = currentAutoDownloadRules()
     var requested by remember(note.file) { mutableStateOf(false) }
     val autoPlay = requested || rules.allows(MediaKind.Video, note.size)
-    var positionMs by remember(note.file) { mutableLongStateOf(0L) }
-    var progress by remember(note.file) { mutableFloatStateOf(0f) }
     Box(modifier.size(NOTE_SIZE), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().clip(CircleShape)) {
             PhotoThumbnail(note.poster, Modifier.fillMaxSize(), square = true, autoDownload = false)
-            when (state.mode) {
-                VideoNoteState.Mode.Inline -> if (autoPlay) InlineNotePlayer(note)
-                else -> ActiveNotePlayer(
-                    note,
-                    playing = state.mode == VideoNoteState.Mode.Playing,
-                    onProgress = { position, fraction ->
-                        positionMs = position
-                        progress = fraction
-                    },
-                    onEnded = {
-                        state.finish()
-                        progress = 0f
-                        positionMs = 0
-                    },
-                )
-            }
+            if (playback != null) QueueNoteSurface()
+            else if (autoPlay) InlineNotePlayer(note)
         }
-        if (state.mode != VideoNoteState.Mode.Inline) {
+        if (playback != null) {
             val color = MaterialTheme.colorScheme.primary
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = RING_WIDTH.toPx()
                 drawArc(
                     color = color,
                     startAngle = -90f,
-                    sweepAngle = 360f * progress,
+                    sweepAngle = 360f * playback.progress,
                     useCenter = false,
                     topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
                     size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
@@ -112,11 +72,16 @@ internal fun VideoNoteView(note: VideoNoteInfo, state: VideoNoteState, isViewed:
                 )
             }
         }
-        if (!autoPlay && state.mode == VideoNoteState.Mode.Inline) {
+        if (!autoPlay && playback == null) {
             DownloadBadge(note.size, onClick = { requested = true })
         }
         // Длительность; во время просмотра — сколько осталось
-        val shown = if (state.mode == VideoNoteState.Mode.Inline) note.duration.toLong() else note.duration - positionMs / 1000
+        val shown = if (playback == null) {
+            note.duration.toLong()
+        } else {
+            val total = playback.durationMs.takeIf { it > 0 } ?: (note.duration * 1000L)
+            ((total - playback.positionMs).coerceAtLeast(0) + 999) / 1000
+        }
         Row(
             Modifier
                 .align(Alignment.BottomStart)
@@ -158,38 +123,10 @@ private fun InlineNotePlayer(note: VideoNoteInfo) {
     PlayerSurface(player)
 }
 
-/** Со звуком с начала; [playing] — играет или на паузе. По окончании — [onEnded]. */
+/** Картинка кружка из общего плеера: звук и видео — один плеер, поэтому они не расходятся. */
 @Composable
-private fun ActiveNotePlayer(
-    note: VideoNoteInfo,
-    playing: Boolean,
-    onProgress: (positionMs: Long, fraction: Float) -> Unit,
-    onEnded: () -> Unit,
-) {
-    val players = rememberVideoPlayers()
-    val player = remember(note.file) { players.create(note.file, playWhenReady = true) }
-    DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(playing) { if (playing) player.play() else player.pause() }
-    LifecycleStartEffect(player) {
-        onStopOrDispose { player.pause() }
-    }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) onEnded()
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
-    LaunchedEffect(player) {
-        while (true) {
-            val duration = player.duration.takeIf { it > 0 } ?: (note.duration * 1000L).coerceAtLeast(1)
-            val position = player.currentPosition
-            onProgress(position, (position.toFloat() / duration).coerceIn(0f, 1f))
-            delay(PROGRESS_TICK_MS)
-        }
-    }
+private fun QueueNoteSurface() {
+    val player = rememberAudioPlayer().player
     PlayerSurface(player)
 }
 
@@ -211,4 +148,3 @@ private fun PlayerSurface(player: Player) {
 
 private val NOTE_SIZE = 220.dp
 private val RING_WIDTH = 3.dp
-private const val PROGRESS_TICK_MS = 50L

@@ -118,6 +118,7 @@ import io.github.iufb.reach.chats.MessageBody
 import io.github.iufb.reach.chats.StickerInfo
 import io.github.iufb.reach.stickers.StickerPanel
 import io.github.iufb.reach.media.AudioState
+import io.github.iufb.reach.media.AudioTrack
 import io.github.iufb.reach.presence.activityText
 import io.github.iufb.reach.presence.userStatusText
 import io.github.iufb.reach.chats.RichText
@@ -458,7 +459,6 @@ fun ChatScreen(
                 onReactionEffectDone = viewModel::onReactionEffectDone,
                 emojiEffects = emojiEffects,
                 onAnimatedEmojiClick = viewModel::onAnimatedEmojiClick,
-                onOpenContent = viewModel::openContent,
                 onEmojiEffectShown = viewModel::onEmojiEffectShown,
                 onEmojiEffectDone = viewModel::onEmojiEffectDone,
                 replied = replied,
@@ -833,8 +833,6 @@ internal class MessageInteractions(
     /** Эффекты больших эмодзи по тапу (своему или собеседника). */
     val emojiEffects: List<EmojiEffect> = emptyList(),
     val onAnimatedEmojiClick: (Message) -> Unit = {},
-    /** Содержимое открыто (кружок просмотрен): `openMessageContent`. */
-    val onOpenContent: (Message) -> Unit = {},
     val onEmojiEffectShown: (EmojiEffect) -> Unit = {},
     val onEmojiEffectDone: (EmojiEffect) -> Unit = {},
     /** Голос в опросе: номера вариантов. */
@@ -967,6 +965,7 @@ private fun MessageList(
     val byId = remember(state.messages) { state.messages.associateBy { it.id } }
     ScrollToUnreadOnce(listState, items)
     FollowNewMessages(listState, state)
+    FollowPlayingMessage(listState, items, interactions.audio.track)
     // Сообщение, к которому перешли: кратко подсвечивается (#220)
     var flashId by remember { mutableStateOf<Long?>(null) }
     ScrollToTarget(listState, items, interactions.scrollTarget, interactions.onScrolledToTarget) { flashId = it }
@@ -1145,6 +1144,35 @@ private fun ScrollToTarget(
         }
         arrived(target)
         done()
+    }
+}
+
+/**
+ * Очередь перешла к следующему голосовому или кружку (#511): если его не видно целиком, докручиваем
+ * ленту так, чтобы оно встало по центру. Первый запуск — по тапу, сообщение и так на экране.
+ */
+@Composable
+private fun FollowPlayingMessage(listState: LazyListState, items: List<Item>, track: AudioTrack?) {
+    val playing = track?.takeIf { it.isMessageMedia }?.messageId
+    var previous by remember { mutableStateOf(playing) }
+    val currentItems by rememberUpdatedState(items)
+    LaunchedEffect(playing) {
+        val before = previous
+        previous = playing
+        if (playing == null || before == null || playing == before) return@LaunchedEffect
+        val index = currentItems.indexOfFirst { it is Item.Msg && it.album.any { m -> m.id == playing } }
+        if (index < 0) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val shown = info.visibleItemsInfo.firstOrNull { it.index == index }
+        if (shown != null && shown.offset >= info.viewportStartOffset && shown.offset + shown.size <= info.viewportEndOffset) {
+            return@LaunchedEffect
+        }
+        listState.animateScrollToItem(index)
+        val after = listState.layoutInfo
+        after.visibleItemsInfo.firstOrNull { it.index == index }?.let { item ->
+            val viewportCenter = (after.viewportStartOffset + after.viewportEndOffset) / 2
+            listState.animateScrollBy((item.offset + item.size / 2 - viewportCenter).toFloat())
+        }
     }
 }
 
@@ -1726,15 +1754,12 @@ private fun MessageContent(
             }
         }
         is MessageBody.VideoNote -> {
-            val noteState = rememberVideoNoteState(body.note)
+            // Тап — в общую очередь с голосовыми (#511): «просмотрено» шлёт плеер при старте
             VideoNoteView(
                 body.note,
-                noteState,
+                playback = interactions.audio.takeIf { it.track?.messageId == message.id },
                 isViewed = body.isViewed || message.isOutgoing,
-                modifier = Modifier.messageLongPress(message, interactions) {
-                    // Первый просмотр со звуком входящего кружка — «просмотрено»
-                    if (noteState.toggle() && !message.isOutgoing && !body.isViewed) interactions.onOpenContent(message)
-                },
+                modifier = Modifier.messageLongPress(message, interactions) { interactions.onAudioToggle(message) },
             )
         }
         is MessageBody.Sticker -> StickerView(

@@ -185,18 +185,18 @@ private fun NowPlayingContent(track: AudioTrack, state: AudioState, player: Audi
                     },
                     label = "nowPlayingTrack",
                 ) { shown ->
-                    // У голосового — имя отправителя и «Голосовое сообщение», у музыки — название и исполнитель
-                    val voiceFrom = shown.isVoice && shown.performer.isNotBlank()
+                    // У голосового и кружка — имя отправителя и вид сообщения, у музыки — название и исполнитель
+                    val voiceFrom = shown.isMessageMedia && shown.performer.isNotBlank()
                     Column {
                         Text(
-                            if (voiceFrom) shown.performer else trackTitle(shown.title, shown.isVoice),
+                            if (voiceFrom) shown.performer else trackTitle(shown),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val subtitle = if (voiceFrom) stringResource(R.string.content_voice_note) else shown.performer
+                        val subtitle = if (voiceFrom) messageMediaLabel(shown) else shown.performer
                         if (subtitle.isNotBlank()) {
                             Text(
                                 subtitle,
@@ -234,11 +234,15 @@ private fun NowPlayingContent(track: AudioTrack, state: AudioState, player: Audi
 }
 
 @Composable
-private fun trackTitle(title: String, isVoice: Boolean): String = when {
-    title.isNotBlank() -> title
-    isVoice -> stringResource(R.string.content_voice_note)
+private fun trackTitle(track: AudioTrack): String = when {
+    track.title.isNotBlank() -> track.title
+    track.isMessageMedia -> messageMediaLabel(track)
     else -> stringResource(R.string.content_audio)
 }
+
+@Composable
+private fun messageMediaLabel(track: AudioTrack): String =
+    stringResource(if (track.isVideoNote) R.string.content_video_note else R.string.content_voice_note)
 
 private val AUDIO_INFO_WIDTH = 200.dp
 private val PLAY_SIZE = 34.dp
