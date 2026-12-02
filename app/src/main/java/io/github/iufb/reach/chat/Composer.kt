@@ -291,40 +291,27 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.weight(1f)) {
-                    // Рамка пилюли записи: тянется влево поверх скрепки и обратно встаёт ровно на место
-                    // поля (та же высота и скругление) (#384)
-                    val fieldStart = if (hasAttach) PillHeight + 6.dp else 6.dp
+                    // Рамка пилюли записи: тянется вправо поверх скрепки и обратно встаёт ровно на место
+                    // поля (та же высота и скругление) (#384, #527). Левый край не двигается.
+                    val fieldEnd = if (hasAttach) PillHeight + 6.dp else 0.dp
                     val barFrame = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
                         .height(PillHeight)
                         .padding(end = 6.dp)
                         .layout { measurable, constraints ->
-                            val inset = (fieldStart.toPx() * (1f - barReveal.value)).roundToInt()
+                            val inset = (fieldEnd.toPx() * (1f - barReveal.value)).roundToInt()
                             val width = (constraints.maxWidth - inset).coerceAtLeast(0)
                             val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-                            layout(constraints.maxWidth, placeable.height) { placeable.place(inset, 0) }
+                            layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
                         }
                     // Стекло пилюли — под полем: содержимое поля проявляется поверх него, а не из-под
                     if (barShown && voice != null) Box(barFrame.glass(RoundedCornerShape(percent = 50)))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        if (hasAttach && state.onAttach != null) {
-                            // Пилюля записи наезжает на скрепку: та гаснет и сжимается под ней
-                            Box(
-                                Modifier.graphicsLayer {
-                                    val k = 1f - barReveal.value
-                                    alpha = k
-                                    scaleX = ATTACH_MIN_SCALE + (1f - ATTACH_MIN_SCALE) * k
-                                    scaleY = scaleX
-                                },
-                            ) {
-                                GlassCircle { AttachButton(state.onAttach) }
-                            }
-                        }
                         Column(
                             Modifier
                                 .weight(1f)
-                                .padding(horizontal = 6.dp)
+                                .padding(end = 6.dp)
                                 // Пока видна пилюля записи, стекло — только у неё: два слоя дали бы плотнее
                                 .then(if (barShown) Modifier else Modifier.glass(RoundedCornerShape(FIELD_CORNER))),
                         ) {
@@ -399,6 +386,22 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.destructive,
                                 )
+                            }
+                        }
+                        if (hasAttach && state.onAttach != null) {
+                            // Скрепка справа от поля, перед микрофоном (#527). Пилюля записи наезжает
+                            // на неё слева направо: скрепка гаснет и сжимается под ней
+                            Box(
+                                Modifier
+                                    .padding(end = 6.dp)
+                                    .graphicsLayer {
+                                        val k = 1f - barReveal.value
+                                        alpha = k
+                                        scaleX = ATTACH_MIN_SCALE + (1f - ATTACH_MIN_SCALE) * k
+                                        scaleY = scaleX
+                                    },
+                            ) {
+                                GlassCircle { AttachButton(state.onAttach) }
                             }
                         }
                     }
