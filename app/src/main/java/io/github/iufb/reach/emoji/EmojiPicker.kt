@@ -121,7 +121,9 @@ fun EmojiPanel(
     viewModel: EmojiPickerViewModel = hiltViewModel(),
 ) {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
-    val recent by viewModel.recent.collectAsStateWithLifecycle()
+    // Недавние — снимок на момент открытия панели: выбранный эмодзи не прыгает в начало прямо под пальцем,
+    // новый порядок виден при следующем открытии (как в Telegram)
+    val recent = remember { viewModel.recent.value }
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val pick = { emoji: String ->

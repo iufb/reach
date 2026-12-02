@@ -82,6 +82,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import android.icu.text.BreakIterator
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
@@ -237,6 +238,21 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
             sentTexts.addLast(text)
             if (sentTexts.size > MAX_SENT_TEXTS) sentTexts.removeFirst()
             state.onDraftChange(text)
+        }
+        emoji.onBackspace = {
+            val at = field.selection
+            // Без выделения — один видимый символ перед курсором: эмодзи с модификаторами и ZWJ целиком
+            val start = if (!at.collapsed) at.min else if (at.min == 0) 0 else {
+                val chars = BreakIterator.getCharacterInstance().apply { setText(field.text) }
+                chars.preceding(at.min).coerceAtLeast(0)
+            }
+            if (start != at.max) {
+                val text = field.text.removeRange(start, at.max)
+                field = TextFieldValue(text, TextRange(start))
+                sentTexts.addLast(text)
+                if (sentTexts.size > MAX_SENT_TEXTS) sentTexts.removeFirst()
+                state.onDraftChange(text)
+            }
         }
     }
     // «Ответить» и «Изменить» ставят курсор в поле; восстановленный при открытии чата ответ — нет
