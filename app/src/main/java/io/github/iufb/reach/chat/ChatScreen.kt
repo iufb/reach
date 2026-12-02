@@ -14,6 +14,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.shape.CircleShape
@@ -1308,7 +1309,8 @@ private fun MessageBubble(
         Box(contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 320.dp)
+                    // Играющий кружок увеличивается почти на всю ширину экрана (#512)
+                    .widthIn(max = if (message.content is MessageBody.VideoNote) Dp.Unspecified else 320.dp)
                     // Пузырь шире текста (цитата, имя, «Переслано от») — время всё равно в правом углу:
                     // колонка по самому широкому, текст растягивается до неё. Только для текста: у медиа
                     // замер intrinsic не везде поддержан, а время и так отдельной строкой справа
@@ -1418,11 +1420,15 @@ private const val SELECTED_ALPHA = 0.18f
 private fun Modifier.messageLongPress(
     message: Message,
     interactions: MessageInteractions,
+    /** Свой источник нажатий без ряби: элемент сам показывает нажатие (кружок сжимается). */
+    pressSource: MutableInteractionSource? = null,
     onClick: () -> Unit = {},
 ): Modifier {
     val haptics = LocalHapticFeedback.current
     val selecting = interactions.selection.isNotEmpty()
     return combinedClickable(
+        interactionSource = pressSource,
+        indication = if (pressSource != null) null else LocalIndication.current,
         onClick = { if (selecting) interactions.onToggleSelect(message) else onClick() },
         onDoubleClick = if (selecting) null else ({ interactions.onDoubleTap(message) }),
         onLongClick = {
@@ -1755,11 +1761,13 @@ private fun MessageContent(
         }
         is MessageBody.VideoNote -> {
             // Тап — в общую очередь с голосовыми (#511): «просмотрено» шлёт плеер при старте
+            val press = remember { MutableInteractionSource() }
             VideoNoteView(
                 body.note,
                 playback = interactions.audio.takeIf { it.track?.messageId == message.id },
                 isViewed = body.isViewed || message.isOutgoing,
-                modifier = Modifier.messageLongPress(message, interactions) { interactions.onAudioToggle(message) },
+                pressSource = press,
+                modifier = Modifier.messageLongPress(message, interactions, press) { interactions.onAudioToggle(message) },
             )
         }
         is MessageBody.Sticker -> StickerView(
