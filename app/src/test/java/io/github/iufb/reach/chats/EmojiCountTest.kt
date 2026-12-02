@@ -65,6 +65,19 @@ class EmojiCountTest {
         assertEquals(3, count("😀\n\n😂\t🔥"))
     }
 
+    @Test fun invisibleFormatCharactersAreIgnored() {
+        // #532: с iOS приходят эмодзи с невидимыми символами между ними — это всё ещё «только эмодзи»
+        assertEquals(3, count("🤣\u200B🤣\u200B🤣"))
+        assertEquals(3, count("🤣\u2060🤣\u2060🤣"))
+        assertEquals(1, count("\uFEFF😀"))
+        assertEquals(2, count("\u200E😀😂\u200F"))
+        assertEquals(1, count("😀\uFE0F\uFE0F"))
+        // Одни невидимые символы — не эмодзи
+        assertEquals(0, count("\u200B\u2060"))
+        // С обычным текстом — по-прежнему не крупно
+        assertEquals(0, count("🤣\u200Bа"))
+    }
+
     @Test fun customEmojiCountsAsOne() {
         val custom = "😎"
         assertEquals(1, count(custom, listOf(TextSpan(0, custom.length, SpanKind.CustomEmoji(1)))))
