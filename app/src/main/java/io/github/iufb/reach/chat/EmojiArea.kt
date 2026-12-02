@@ -37,20 +37,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -263,12 +249,12 @@ internal fun ChatBottomArea(
                     PanelTabs(
                         tab = state.tab,
                         onTabChange = { state.tab = it },
-                        onBackspace = { state.onBackspace() },
                         // В поиске панель ужата до строки результатов — переключателю там не место
                         showTabs = !state.searching,
                         emojiContent = {
                             EmojiPanel(
                                 onPick = { state.onPick(it) },
+                                onBackspace = { state.onBackspace() },
                                 modifier = Modifier.fillMaxSize(),
                                 onSearchFocusChange = { state.searching = it && state.open },
                             )
@@ -303,7 +289,6 @@ internal val LocalPanelBottomInset = compositionLocalOf { 0.dp }
 private fun PanelTabs(
     tab: PanelTab,
     onTabChange: (PanelTab) -> Unit,
-    onBackspace: () -> Unit,
     showTabs: Boolean,
     emojiContent: @Composable () -> Unit,
     stickerContent: @Composable () -> Unit,
@@ -354,56 +339,7 @@ private fun PanelTabs(
                     .padding(top = 2.dp, bottom = 6.dp)
                     .width(TABS_WIDTH),
             )
-            // «Стереть» справа от переключателя, только у эмодзи: удалять, не возвращаясь к клавиатуре
-            if (tab == PanelTab.Emoji) {
-                BackspaceButton(
-                    onBackspace,
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .graphicsLayer {
-                            translationY = hidden.value
-                            alpha = 1f - hidden.value / tabsHeight
-                        }
-                        .padding(top = 2.dp, bottom = 6.dp, end = 12.dp),
-                )
-            }
         }
-    }
-}
-
-/**
- * Кнопка «Стереть»: тап стирает один символ; если держать — после паузы стирает подряд, как клавиша клавиатуры.
- */
-@Composable
-private fun BackspaceButton(onBackspace: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = ReachTheme.colors
-    val erase by rememberUpdatedState(onBackspace)
-    val label = stringResource(R.string.emoji_backspace)
-    Box(
-        modifier
-            .size(BACKSPACE_SIZE)
-            .clip(CircleShape)
-            .background(if (colors.isDark) colors.cell else colors.fill)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-                onClick { erase(); true }
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown().consume()
-                    erase()
-                    // null — палец всё ещё держит кнопку
-                    var ended = withTimeoutOrNull(BACKSPACE_REPEAT_DELAY_MS) { waitForUpOrCancellation(); true }
-                    while (ended == null) {
-                        erase()
-                        ended = withTimeoutOrNull(BACKSPACE_REPEAT_MS) { waitForUpOrCancellation(); true }
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(R.drawable.ic_backspace), contentDescription = null, Modifier.size(20.dp), tint = colors.label)
     }
 }
 
@@ -459,10 +395,6 @@ private val DEFAULT_HEIGHT = 340.dp
 private val SEARCH_HEIGHT = 112.dp
 private val CORNER = 20.dp
 private val TABS_WIDTH = 220.dp
-/** «Стереть» — высотой с переключатель; повтор при удержании — как у клавиатуры. */
-private val BACKSPACE_SIZE = 36.dp
-private const val BACKSPACE_REPEAT_DELAY_MS = 400L
-private const val BACKSPACE_REPEAT_MS = 70L
 private const val REVEAL_MS = 250
 
 /** Сколько панель ждёт, что клавиатура начнёт выезжать; не начала — клавиатуры не будет (аппаратная). */

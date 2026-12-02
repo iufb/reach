@@ -2,6 +2,7 @@ package io.github.iufb.reach.emoji
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -116,6 +117,8 @@ private const val RECENT_ICON = "🕘"
 @Composable
 fun EmojiPanel(
     onPick: (String) -> Unit,
+    /** Стереть символ перед курсором — кнопка справа от поиска. */
+    onBackspace: () -> Unit,
     modifier: Modifier = Modifier,
     onSearchFocusChange: (Boolean) -> Unit = {},
     viewModel: EmojiPickerViewModel = hiltViewModel(),
@@ -170,19 +173,29 @@ fun EmojiPanel(
             EmojiBrowse(sections, headerIndex, recent.isNotEmpty(), header, searching, pick)
         }
         // Одно поле на все режимы — фокус и клавиатура не теряются при переходе к результатам
-        SearchField(
-            query = query,
-            onQueryChange = viewModel::onQueryChange,
-            modifier = Modifier
+        // Справа от поиска — «Стереть»: удалять, не возвращаясь к клавиатуре. В поиске она не нужна —
+        // там своя клавиатура, и поле занимает всю ширину
+        Row(
+            Modifier
                 .zIndex(1f)
                 .panelSearch(header, stripPx, searching)
-                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)
-                .onFocusChanged {
-                    focused = it.isFocused
-                    onSearchFocusChange(it.isFocused)
-                },
-            placeholder = stringResource(R.string.emoji_search),
-        )
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SearchField(
+                query = query,
+                onQueryChange = viewModel::onQueryChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged {
+                        focused = it.isFocused
+                        onSearchFocusChange(it.isFocused)
+                    },
+                placeholder = stringResource(R.string.emoji_search),
+            )
+            if (!searching) BackspaceButton(onBackspace)
+        }
     }
 }
 
