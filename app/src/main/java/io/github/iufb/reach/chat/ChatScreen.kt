@@ -358,6 +358,7 @@ fun ChatScreen(
             onLoadOlder = viewModel::loadOlder,
             onLoadNewer = viewModel::loadNewer,
             onJumpToLatest = viewModel::jumpToLatest,
+            sentMessages = viewModel.sentMessages,
             onVisibleMessagesChange = viewModel::onVisibleMessagesChange,
             pinned = pinned,
             onPinnedClick = viewModel::onPinnedClick,
@@ -519,6 +520,8 @@ private fun ChatContent(
     recordingOverlay: @Composable (composerHeight: Dp) -> Unit = {},
     /** Кнопка «вниз», когда последние сообщения ещё не загружены: открыть историю с конца (#434). */
     onJumpToLatest: () -> Unit = {},
+    /** Отправка своего сообщения: градиент обоев перетекает (#545). */
+    sentMessages: Flow<Unit> = emptyFlow(),
 ) {
     val colors = ReachTheme.colors
     val density = LocalDensity.current
@@ -542,7 +545,7 @@ private fun ChatContent(
             Modifier
                 .fillMaxSize()
                 // Обои (#539): свои у чата, выбранные в аккаунте или встроенные Telegram; до них — градиент темы
-                .chatWallpaper(chat?.wallpaper)
+                .chatWallpaper(chat?.wallpaper, sends = sentMessages)
                 // Меню сообщения: весь чат под ним размыт, как в iOS; размытие — по ходу анимации меню
                 .graphicsLayer {
                     val radius = blurPx * menuOverlay.progress.value

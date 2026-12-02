@@ -4,7 +4,10 @@ import android.util.Log
 import io.github.iufb.reach.media.VideoNoteRecording
 import io.github.iufb.reach.core.td.TdClient
 import io.github.iufb.reach.files.ImportedImage
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -49,6 +52,11 @@ class ChatHistory(
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+
+    private val _sent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Своё сообщение ушло в ленту (не отложенное) — по нему перетекает градиент обоев (#545). */
+    val sent: SharedFlow<Unit> = _sent.asSharedFlow()
 
     private val olderLock = Mutex()
     private val newerLock = Mutex()
@@ -368,7 +376,10 @@ class ChatHistory(
     private fun mergeSent(sent: List<TdApi.Message>) {
         val now = sent.filter { it.schedulingState == null }.map { it.toModel() }
         // Проверка внутри update: если апдейт успеет между проверкой и записью, update повторится
-        if (now.isNotEmpty()) _state.update { s -> s.copy(messages = s.messages.mergeSent(now, finishedSends)) }
+        if (now.isNotEmpty()) {
+            _state.update { s -> s.copy(messages = s.messages.mergeSent(now, finishedSends)) }
+            _sent.tryEmit(Unit)
+        }
     }
 
     private fun replace(oldId: Long, message: Message) {
