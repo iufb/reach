@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1248,6 +1249,11 @@ private fun MessageBubble(
     }
     // Эффекты реакций и эмодзи выходят за пузырь — рисуем элемент поверх соседей
     val hasEffect = interactions.reactionEffect?.first == message.id || interactions.emojiEffects.any { it.messageId == message.id }
+    // Время и галочки в строке текста, если там есть место (как в Telegram iOS): в конец текста
+    // встаёт невидимый заполнитель их ширины — не влезает в последнюю строку, переносится на новую
+    val body = message.content
+    val inlineMeta = !bare && album.size <= 1 && body is MessageBody.Text && body.preview == null &&
+        body.bigEmojiCount() == 0 && message.reactions.isEmpty()
     CompositionLocalProvider(LocalBubbleStyle provides colors.bubbleStyle(outgoing)) {
     Row(
         modifier = Modifier
@@ -1275,6 +1281,10 @@ private fun MessageBubble(
             Column(
                 modifier = Modifier
                     .widthIn(max = 320.dp)
+                    // Пузырь шире текста (цитата, имя, «Переслано от») — время всё равно в правом углу:
+                    // колонка по самому широкому, текст растягивается до неё. Только для текста: у медиа
+                    // замер intrinsic не везде поддержан, а время и так отдельной строкой справа
+                    .then(if (inlineMeta) Modifier.width(IntrinsicSize.Max) else Modifier)
                     .menuAnchor(message)
                     .then(
                         if (bare) {
@@ -1319,14 +1329,9 @@ private fun MessageBubble(
                     else -> colors.bubbleIncomingMeta
                 }
                 val timeLabel = messageTimeLabel(message)
-                // Время и галочки в строке текста, если там есть место (как в Telegram iOS): в конец текста
-                // встаёт невидимый заполнитель их ширины — не влезает в последнюю строку, переносится на новую
-                val body = message.content
-                val inlineMeta = !bare && album.size <= 1 && body is MessageBody.Text && body.preview == null &&
-                    body.bigEmojiCount() == 0 && message.reactions.isEmpty()
                 if (inlineMeta) {
                     val metaWidth = metaWidth(timeLabel, withStatus = outgoing)
-                    Box {
+                    Box(Modifier.fillMaxWidth()) {
                         MessageContent(message, interactions, trailingSpace = metaWidth)
                         MessageMeta(timeLabel, message, outgoing, read, metaColor, Modifier.align(Alignment.BottomEnd).offset(y = 3.dp))
                     }
