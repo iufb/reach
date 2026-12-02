@@ -26,6 +26,7 @@ import io.github.iufb.reach.ui.ExpressiveFlags
 import io.github.iufb.reach.ui.PerfFlags
 import io.github.iufb.reach.ui.format.AppLanguages
 import io.github.iufb.reach.users.UsersRepository
+import io.github.iufb.reach.wallpaper.WallpaperRepository
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -60,6 +61,7 @@ class ReachApp : Application(), SingletonImageLoader.Factory {
     // время загрузки — в логе «Reach»
     @Inject lateinit var deviceFonts: DeviceFonts
     @Inject lateinit var earpiece: EarpieceRouting
+    @Inject lateinit var wallpapers: WallpaperRepository
 
     override fun onCreate() {
         super.onCreate()
@@ -79,6 +81,7 @@ class ReachApp : Application(), SingletonImageLoader.Factory {
         autoDownload.start()
         contactSync.start()
         earpiece.start()
+        wallpapers.start()
     }
 
     /** Coil умеет грузить [io.github.iufb.reach.files.TdFile] через TDLib. */

@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.TdApi
 import javax.inject.Inject
 import javax.inject.Singleton
+import io.github.iufb.reach.wallpaper.toChatWallpaper
 
 /**
  * Чаты, собранные из апдейтов (PRODUCT.md §4.2, §7).
@@ -154,6 +155,7 @@ class ChatsRepository @Inject constructor(
             is TdApi.UpdateChatBlockList -> edit(update.chatId) { copy(isBlocked = update.blockList is TdApi.BlockListMain) }
             is TdApi.UpdateChatViewAsTopics -> edit(update.chatId) { copy(viewAsTopics = update.viewAsTopics) }
             is TdApi.UpdateChatMessageAutoDeleteTime -> edit(update.chatId) { copy(autoDeleteTime = update.messageAutoDeleteTime) }
+            is TdApi.UpdateChatBackground -> edit(update.chatId) { copy(wallpaper = update.background?.toChatWallpaper()) }
             is TdApi.UpdateChatHasScheduledMessages -> edit(update.chatId) {
                 copy(hasScheduledMessages = update.hasScheduledMessages)
             }

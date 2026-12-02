@@ -3,6 +3,8 @@ package io.github.iufb.reach.chats
 import io.github.iufb.reach.files.TdFile
 import io.github.iufb.reach.files.toTdFile
 import org.drinkless.tdlib.TdApi
+import io.github.iufb.reach.wallpaper.toChatWallpaper
+import io.github.iufb.reach.wallpaper.ChatWallpaper
 
 /**
  * Тип списка чатов. Основной список, архив и папки — разные `ChatList` в TDLib,
@@ -116,6 +118,8 @@ data class Chat(
     val isBlocked: Boolean = false,
     /** Общее разрешение участникам приглашать (`ChatPermissions.canInviteUsers`). */
     val canInviteByDefault: Boolean = false,
+    /** Свои обои чата (поставил кто-то из участников, #539); `null` — общие обои аккаунта. */
+    val wallpaper: ChatWallpaper? = null,
 ) {
     /** Есть что читать: непрочитанные сообщения или ручная пометка. */
     val hasUnread: Boolean get() = unreadCount > 0 || isMarkedAsUnread
@@ -178,6 +182,7 @@ internal fun TdApi.Chat.toModel() = Chat(
     viewAsTopics = viewAsTopics,
     isBlocked = blockList is TdApi.BlockListMain,
     canInviteByDefault = permissions.canInviteUsers,
+    wallpaper = background?.toChatWallpaper(),
 )
 
 /** Черновики голосовых и видеокружков клиент не показывает. */
