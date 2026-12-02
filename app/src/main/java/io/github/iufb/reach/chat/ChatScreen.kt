@@ -157,6 +157,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.geometry.Rect
+import io.github.iufb.reach.wallpaper.chatWallpaper
 
 @Composable
 fun ChatScreen(
@@ -540,7 +541,8 @@ private fun ChatContent(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(colors.wallpaperTop, colors.wallpaperBottom)))
+                // Обои (#539): свои у чата, выбранные в аккаунте или встроенные Telegram; до них — градиент темы
+                .chatWallpaper(chat?.wallpaper)
                 // Меню сообщения: весь чат под ним размыт, как в iOS; размытие — по ходу анимации меню
                 .graphicsLayer {
                     val radius = blurPx * menuOverlay.progress.value
