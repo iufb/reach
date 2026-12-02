@@ -879,4 +879,16 @@
     <string name="call_flip">flip</string>
     <string name="call_video_off">Their camera is off</string>
     <string name="call_status_video_incoming">Incoming video call</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="wallpaper_title">Chat Wallpaper</string>
+    <string name="wallpaper_gallery">Choose from Gallery</string>
+    <string name="wallpaper_reset">Reset to Default</string>
+    <string name="wallpaper_reset_confirm">Reset the wallpaper to the default one?</string>
+    <string name="wallpaper_hint_light">For the light theme. The dark theme wallpaper is chosen while the dark theme is on.</string>
+    <string name="wallpaper_hint_dark">For the dark theme. The light theme wallpaper is chosen while the light theme is on.</string>
+    <string name="wallpaper_preview">Preview</string>
+    <string name="wallpaper_set">Set</string>
+    <string name="wallpaper_blur">Blurred</string>
+    <string name="wallpaper_sample_incoming">Hi! This is how your chats will look.</string>
+    <string name="wallpaper_sample_outgoing">Looks great!</string>
 </resources>

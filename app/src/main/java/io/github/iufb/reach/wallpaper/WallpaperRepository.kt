@@ -70,6 +70,31 @@ class WallpaperRepository @Inject constructor(
     suspend fun catalog(dark: Boolean): List<Wallpaper> =
         td.send(TdApi.GetInstalledBackgrounds(dark)).backgrounds.mapNotNull { it.toWallpaper() }
 
+    /**
+     * Ставит обои каталога для темы ([dark] — для тёмной), как в Telegram iOS (#543). Тип передаём явно,
+     * с теми же цветами и узором, что в каталоге: иначе TDLib взял бы тип обоев «по умолчанию».
+     * Выбор приходит обратно `updateDefaultBackground` — открытые чаты перерисуются сами.
+     */
+    suspend fun setDefault(wallpaper: Wallpaper, dark: Boolean) {
+        td.send(TdApi.SetDefaultBackground(TdApi.InputBackgroundRemote(wallpaper.id), wallpaper.toBackgroundType(), dark))
+    }
+
+    /** Своё фото ([path] — JPEG в кэше) как обои темы; TDLib загружает его в аккаунт (#544). Параллакса нет. */
+    suspend fun setPhoto(path: String, blurred: Boolean, dark: Boolean) {
+        td.send(
+            TdApi.SetDefaultBackground(
+                TdApi.InputBackgroundLocal(TdApi.InputFileLocal(path)),
+                TdApi.BackgroundTypeWallpaper(blurred, false),
+                dark,
+            ),
+        )
+    }
+
+    /** Сброс выбора для темы: снова встроенные обои Telegram ([builtIn]). */
+    suspend fun reset(dark: Boolean) {
+        td.send(TdApi.DeleteDefaultBackground(dark))
+    }
+
     private suspend fun resolveBuiltIn() {
         val background = runCatching { td.send(TdApi.SearchBackground(BUILT_IN_PATTERN)) }.getOrNull() ?: return
         val file = background.document?.document?.toTdFile() ?: return
@@ -87,6 +112,18 @@ class WallpaperRepository @Inject constructor(
                 .onSuccess { Log.i(TAG, "catalog ${if (dark) "dark" else "light"}: ${it.size}") }
                 .onFailure { Log.w(TAG, "catalog failed", it) }
         }
+    }
+
+    private fun Wallpaper.toBackgroundType(): TdApi.BackgroundType = when (this) {
+        is Wallpaper.Fill -> TdApi.BackgroundTypeFill(fill.toBackgroundFill())
+        is Wallpaper.Pattern -> TdApi.BackgroundTypePattern(fill.toBackgroundFill(), intensity, inverted, false)
+        is Wallpaper.Image -> TdApi.BackgroundTypeWallpaper(blurred, false)
+    }
+
+    private fun WallpaperFill.toBackgroundFill(): TdApi.BackgroundFill = when (this) {
+        is WallpaperFill.Solid -> TdApi.BackgroundFillSolid(color)
+        is WallpaperFill.Gradient -> TdApi.BackgroundFillGradient(top, bottom, angle)
+        is WallpaperFill.Freeform -> TdApi.BackgroundFillFreeformGradient(colors.toIntArray())
     }
 
     private companion object {
