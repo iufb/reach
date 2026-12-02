@@ -320,7 +320,7 @@ private fun angleFraction(v: Offset): Float {
 
 /** Картинка кружка из общего плеера: звук и видео — один плеер, поэтому они не расходятся. */
 @Composable
-private fun QueueNoteSurface() {
+internal fun QueueNoteSurface() {
     val player = rememberAudioPlayer().player
     PlayerSurface(player)
 }

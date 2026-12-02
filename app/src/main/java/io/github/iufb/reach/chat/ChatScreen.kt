@@ -1079,6 +1079,12 @@ private fun MessageList(
             .align(Alignment.BottomEnd)
             .padding(end = 8.dp, bottom = contentPadding.calculateBottomPadding() + 4.dp),
     )
+    // Играющий кружок ушёл из ленты — плавающий круг поверх неё (#515)
+    val playingNote = interactions.audio.track?.takeIf { it.isVideoNote }?.messageId
+    val noteIndex = remember(items, playingNote) {
+        if (playingNote == null) -1 else items.indexOfFirst { it is Item.Msg && it.album.any { m -> m.id == playingNote } }
+    }
+    FloatingNote(listState, noteIndex, interactions.audio, contentPadding, onOpen = interactions.onJumpTo)
     }
 }
 
