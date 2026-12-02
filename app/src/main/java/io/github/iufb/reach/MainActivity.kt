@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.edit
+import io.github.iufb.reach.media.EarpieceRouting
 import io.github.iufb.reach.ui.components.IosAlert
 import io.github.iufb.reach.ui.components.SheetAction
 import android.os.Bundle
@@ -85,11 +86,24 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var interfaceFonts: InterfaceFonts
 
+    @Inject lateinit var earpiece: EarpieceRouting
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase.withInterfaceLanguage())
     }
 
     private val appViewModel: AppViewModel by viewModels()
+
+    override fun onStart() {
+        super.onStart()
+        // Датчик приближения для голосовых и кружков — только пока приложение на экране (#516)
+        earpiece.setForeground(true)
+    }
+
+    override fun onStop() {
+        earpiece.setForeground(false)
+        super.onStop()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
