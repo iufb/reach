@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.iufb.reach.BuildConfig
 import io.github.iufb.reach.core.td.TdClient
 import io.github.iufb.reach.di.ApplicationScope
+import io.github.iufb.reach.files.toTdFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,10 @@ import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Что рисовать: обои чата, иначе выбранные в аккаунте, иначе встроенные Telegram; `null` — запасной градиент. */
+fun effectiveWallpaper(dark: Boolean, chat: ChatWallpaper?, defaults: DefaultWallpapers, builtIn: DefaultWallpapers): Wallpaper? =
+    chat?.wallpaper ?: defaults.forTheme(dark) ?: builtIn.forTheme(dark)
 
 /** Выбранные обои для светлой и тёмной темы; `null` — не выбраны или ещё не пришли (рисуем запасной градиент). */
 data class DefaultWallpapers(val light: Wallpaper? = null, val dark: Wallpaper? = null) {
@@ -33,7 +38,22 @@ class WallpaperRepository @Inject constructor(
     private val _defaults = MutableStateFlow(DefaultWallpapers())
     val defaults: StateFlow<DefaultWallpapers> = _defaults.asStateFlow()
 
+    /**
+     * Встроенные обои Telegram — их показывают клиенты, когда в аккаунте ничего не выбрано (TDLib тогда
+     * присылает `null`): узор по умолчанию поверх градиента из 4 цветов; в тёмной теме — тот же узор,
+     * инвертированный. Пока узор не найден (или его нет, как на тестовом DC) — светлая без узора, тёмная
+     * — запасной градиент темы.
+     */
+    private val _builtIn = MutableStateFlow(DefaultWallpapers(light = BUILT_IN_FILL))
+    val builtIn: StateFlow<DefaultWallpapers> = _builtIn.asStateFlow()
+
     fun start() {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            td.updates.filterIsInstance<TdApi.UpdateAuthorizationState>().collect {
+                if (it.authorizationState is TdApi.AuthorizationStateReady) resolveBuiltIn()
+            }
+        }
+        scope.launch { resolveBuiltIn() }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             td.updates.filterIsInstance<TdApi.UpdateDefaultBackground>().collect { update ->
                 val wallpaper = update.background?.toWallpaper()
@@ -50,6 +70,17 @@ class WallpaperRepository @Inject constructor(
     suspend fun catalog(dark: Boolean): List<Wallpaper> =
         td.send(TdApi.GetInstalledBackgrounds(dark)).backgrounds.mapNotNull { it.toWallpaper() }
 
+    private suspend fun resolveBuiltIn() {
+        val background = runCatching { td.send(TdApi.SearchBackground(BUILT_IN_PATTERN)) }.getOrNull() ?: return
+        val file = background.document?.document?.toTdFile() ?: return
+        val fill = WallpaperFill.Freeform(BUILT_IN_COLORS)
+        _builtIn.value = DefaultWallpapers(
+            light = Wallpaper.Pattern(background.id, BUILT_IN_PATTERN, false, fill, file, BUILT_IN_INTENSITY, inverted = false),
+            dark = Wallpaper.Pattern(background.id, BUILT_IN_PATTERN, true, fill, file, BUILT_IN_INTENSITY, inverted = true),
+        )
+        if (BuildConfig.DEBUG) Log.i(TAG, "built-in pattern found")
+    }
+
     private fun logCatalog(dark: Boolean) {
         scope.launch {
             runCatching { catalog(dark) }
@@ -60,5 +91,11 @@ class WallpaperRepository @Inject constructor(
 
     private companion object {
         const val TAG = "Wallpaper"
+        /** Имя узора Telegram по умолчанию (`t.me/bg/…`). */
+        const val BUILT_IN_PATTERN = "fqv01SQemVIBAAAApND8LDRUhRU"
+        const val BUILT_IN_INTENSITY = 50
+        /** Цвета обоев Telegram по умолчанию (первые в каталоге). */
+        val BUILT_IN_COLORS = listOf(0xDBDDBB, 0x6BA587, 0xD5D88D, 0x88B884)
+        val BUILT_IN_FILL = Wallpaper.Fill(0, "", false, WallpaperFill.Freeform(BUILT_IN_COLORS))
     }
 }

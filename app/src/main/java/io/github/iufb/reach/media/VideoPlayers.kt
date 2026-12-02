@@ -115,6 +115,8 @@ internal interface MediaEntryPoint {
     fun videoStickers(): VideoStickers
     fun customEmojis(): CustomEmojis
     fun mediaExport(): MediaExport
+    fun wallpaperRenderer(): io.github.iufb.reach.wallpaper.WallpaperRenderer
+    fun wallpapers(): io.github.iufb.reach.wallpaper.WallpaperRepository
 }
 
 /** [MediaExport] из Compose — для полноэкранного просмотра. */
