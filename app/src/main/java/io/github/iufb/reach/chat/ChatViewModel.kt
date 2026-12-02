@@ -594,17 +594,18 @@ class ChatViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, AudioState())
 
     /**
-     * Тап по ▶ голосового или трека. Голосовое — играть его и следующие голосовые чата;
-     * трек — очередь из всех загруженных треков чата (от старых к новым), начиная с него.
+     * Тап по ▶ голосового, по кружку или по треку. Голосовое и кружок — играть его, а за ним следующие
+     * голосовые и кружки чата вперемешку (#511); трек — очередь из всех загруженных треков чата
+     * (от старых к новым), начиная с него.
      */
     fun onAudioToggle(message: Message) {
         when (message.content) {
-            is MessageBody.Voice -> {
-                val track = message.voiceTrack() ?: return
+            is MessageBody.Voice, is MessageBody.VideoNote -> {
+                val track = message.messageMediaTrack() ?: return
                 val following = history.state.value.messages
                     .filter { it.id > message.id }
                     .sortedBy { it.id }
-                    .mapNotNull { it.voiceTrack() }
+                    .mapNotNull { it.messageMediaTrack() }
                 audioPlayer.toggle(track, following)
             }
             is MessageBody.Audio -> {
@@ -624,12 +625,18 @@ class ChatViewModel @Inject constructor(
 
     fun onAudioSeek(fraction: Float) = audioPlayer.seekTo(fraction)
 
-    private fun Message.voiceTrack(): AudioTrack? {
-        val body = content as? MessageBody.Voice ?: return null
+    /** Голосовое или кружок как элемент очереди воспроизведения. */
+    private fun Message.messageMediaTrack(): AudioTrack? {
         if (sendingState != null) return null
         // Имя отправителя — для плашки «сейчас играет» (#487)
         val from = senders.value[sender]?.name.orEmpty()
-        return AudioTrack(chatId, id, body.voice.file, isVoice = true, performer = from, duration = body.voice.duration)
+        return when (val body = content) {
+            is MessageBody.Voice ->
+                AudioTrack(chatId, id, body.voice.file, isVoice = true, performer = from, duration = body.voice.duration)
+            is MessageBody.VideoNote ->
+                AudioTrack(chatId, id, body.note.file, isVoice = false, performer = from, duration = body.note.duration, isVideoNote = true)
+            else -> null
+        }
     }
 
     /**
@@ -1245,14 +1252,6 @@ class ChatViewModel @Inject constructor(
     /** Играющие эффекты больших эмодзи. */
     val emojiEffects: StateFlow<List<EmojiEffect>> = _emojiEffects.asStateFlow()
     private var lastEffectKey = 0L
-
-    /** Содержимое сообщения открыто (кружок просмотрен) — TDLib пришлёт `updateMessageContentOpened`. */
-    fun openContent(message: Message) {
-        viewModelScope.launch {
-            runCatching { td.send(TdApi.OpenMessageContent(chatId, message.id)) }
-                .onFailure { Log.w(TAG, "openMessageContent failed", it) }
-        }
-    }
 
     /** Тап по большому эмодзи: TDLib отдаёт эффект и сам сообщает о тапе собеседнику; 404 — эффекта нет. */
     fun onAnimatedEmojiClick(message: Message) {

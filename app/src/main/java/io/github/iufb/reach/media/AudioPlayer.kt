@@ -33,12 +33,11 @@ import org.drinkless.tdlib.TdApi
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Что играет: сообщение с аудио (голосовое или музыка). */
+/** Что играет: сообщение с аудио (голосовое, кружок или музыка). */
 data class AudioTrack(
     val chatId: Long,
     val messageId: Long,
     val file: TdFile,
-    /** Для голосовых при старте шлём `openMessageContent` — «прослушано». */
     val isVoice: Boolean,
     val title: String = "",
     val performer: String = "",
@@ -46,8 +45,13 @@ data class AudioTrack(
     val duration: Int = 0,
     /** Обложка альбома для мини-плеера. */
     val cover: PhotoInfo? = null,
+    /** Кружок: звук идёт отсюда же, а картинку кружок в ленте берёт из [AudioPlayer.player] (#511). */
+    val isVideoNote: Boolean = false,
 ) {
     val key: String get() = "$chatId:$messageId"
+
+    /** Голосовое или кружок: при старте шлём `openMessageContent` — «прослушано» / «просмотрено». */
+    val isMessageMedia: Boolean get() = isVoice || isVideoNote
 }
 
 /** Состояние единственного аудиоплеера приложения. */
@@ -67,7 +71,7 @@ data class AudioState(
 }
 
 /**
- * Единственный аудиоплеер (PRODUCT.md §4.4): одновременно играет что-то одно — голосовое или трек.
+ * Единственный аудиоплеер (PRODUCT.md §4.4): одновременно играет что-то одно — голосовое, кружок или трек.
  * Очередь — сообщения чата после выбранного; по окончании играет следующее.
  * Живёт всё время процесса, поэтому не зависит от экрана чата. Вызывается из главного потока.
  */
@@ -219,7 +223,7 @@ class AudioPlayer @Inject constructor(
     }
 
     private fun markListened(track: AudioTrack) {
-        if (!track.isVoice) return
+        if (!track.isMessageMedia) return
         scope.launch { runCatching { td.send(TdApi.OpenMessageContent(track.chatId, track.messageId)) } }
     }
 
@@ -228,7 +232,15 @@ class AudioPlayer @Inject constructor(
         .setUri(TdFileDataSource.uriFor(file.id))
         .setMediaMetadata(
             MediaMetadata.Builder()
-                .setTitle(title.ifBlank { if (isVoice) context.getString(R.string.content_voice_note) else null })
+                .setTitle(
+                    title.ifBlank {
+                        when {
+                            isVideoNote -> context.getString(R.string.content_video_note)
+                            isVoice -> context.getString(R.string.content_voice_note)
+                            else -> null
+                        }
+                    },
+                )
                 .setArtist(performer.ifBlank { null })
                 .build(),
         )
