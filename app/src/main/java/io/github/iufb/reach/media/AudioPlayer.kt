@@ -63,6 +63,8 @@ data class AudioState(
     /** Есть ли что-то в очереди после текущего. */
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
+    /** Ждёт данных: файл ещё качается или буфер пуст. */
+    val isBuffering: Boolean = false,
 ) {
     fun isCurrent(chatId: Long, messageId: Long) = track?.chatId == chatId && track.messageId == messageId
 
@@ -209,6 +211,7 @@ class AudioPlayer @Inject constructor(
             durationMs = duration,
             hasNext = player.hasNextMediaItem(),
             hasPrevious = player.hasPreviousMediaItem(),
+            isBuffering = player.playbackState == Player.STATE_BUFFERING,
         )
     }
 
