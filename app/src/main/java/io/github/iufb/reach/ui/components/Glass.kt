@@ -137,5 +137,5 @@ private const val GLASS_TINT_ALPHA = 0.72f
  * Плотная подкраска для пилюль шапки (#524): под ними проезжает лента, и над тёмным фото или
  * кружком обычная подкраска даёт серый фон, на котором серый статус не читается.
  */
-const val GLASS_TINT_DENSE = 0.9f
+const val GLASS_TINT_DENSE = 0.95f
 private val SHADOW = Color.Black.copy(alpha = 0.18f)
