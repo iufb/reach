@@ -82,6 +82,9 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import io.github.iufb.reach.media.MediaKind
+import io.github.iufb.reach.media.AutoDownload
+import io.github.iufb.reach.media.TgsLoader
 
 /**
  * Тред комментариев или топик. [title] — название топика; [root] — пост, к которому комментарии
@@ -130,6 +133,8 @@ class ChatViewModel @Inject constructor(
     private val visibleChats: VisibleChats,
     private val prefetch: HistoryPrefetch,
     private val fontStore: FontStore,
+    private val tgs: TgsLoader,
+    private val autoDownload: AutoDownload,
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<ChatRoute>()
@@ -284,6 +289,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch { followMemberCount() }
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { followPinned() }
         viewModelScope.launch { followEmojiClicks() }
+        viewModelScope.launch { prefetchAnimatedEmoji() }
         viewModelScope.launch { loadPinned() }
         viewModelScope.launch {
             val opened = chat.mapNotNull { it }.first()
@@ -1110,6 +1116,24 @@ class ChatViewModel @Inject constructor(
     }
 
     /** Тап по ответу: переходим к исходному сообщению, подгружая историю вокруг него. */
+    /**
+     * Анимации одиночных эмодзи качаем и разбираем, как только сообщение попало в историю (#535), а не
+     * когда оно на экране: к показу анимация уже в кеше [TgsLoader], и сразу виден её чёткий первый
+     * кадр — без мутного растянутого глифа шрифта и подмены. Только если автозагрузка стикеров разрешена.
+     */
+    private suspend fun prefetchAnimatedEmoji() {
+        val requested = HashSet<String>()
+        history.state
+            .map { state -> state.messages.mapNotNull { (it.content as? MessageBody.AnimatedEmoji)?.animation } }
+            .distinctUntilChanged()
+            .collect { files ->
+                if (!autoDownload.current.value.allows(MediaKind.Sticker)) return@collect
+                for (file in files) {
+                    if (requested.add(file.uniqueId)) viewModelScope.launch { tgs.load(file) }
+                }
+            }
+    }
+
     fun jumpTo(messageId: Long) {
         viewModelScope.launch {
             if (history.openAround(messageId)) _scrollTarget.value = messageId
