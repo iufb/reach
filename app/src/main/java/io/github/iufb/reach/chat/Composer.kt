@@ -19,6 +19,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -92,11 +93,11 @@ import io.github.iufb.reach.chats.LinkPreview
 import io.github.iufb.reach.chats.RichText
 import io.github.iufb.reach.chats.SpanKind
 import io.github.iufb.reach.media.RecorderState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
 import io.github.iufb.reach.ui.components.PillHeight
 import io.github.iufb.reach.ui.components.glass
+import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
 import io.github.iufb.reach.ui.theme.ReachTheme
 import io.github.iufb.reach.ui.theme.ReachMotion
 
@@ -459,6 +460,18 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
 private const val SEND_PRESS_SHRINK = 0.1f
 private const val SEND_PRESS_CORNER = 22f
 
+/**
+ * «Живая» кнопка «Отправить» (#528) — те же фигуры, что у большого круга записи ([LivelyCircle]), но слабее:
+ * доля «печенья» (у записи от 0,55), прибавка облака к радиусу и его дыхание (у записи 0,06 + 0,06),
+ * прозрачность облака (у записи 0,24); вращение и дыхание вдвое медленнее.
+ */
+private const val SEND_COOKIE = 0.3f
+private const val SEND_CLOUD_BASE = 0.04f
+private const val SEND_CLOUD_BREATH = 0.05f
+private const val SEND_CLOUD_ALPHA = 0.14f
+private const val SEND_SLOWDOWN = 2
+private const val SEND_LIVE_IN_MS = 450
+
 /** Отступ текста в поле: строка bodyLarge плюс два отступа — ровно [PillHeight]. */
 private val FIELD_TEXT_PADDING = 11.dp
 
@@ -475,7 +488,25 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit, menu: SendMenu?, k
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed && enabled) 1f else 0f, ReachMotion.fastSpatial(), label = "sendPress")
-    Box {
+    // Пока кнопка активна, она чуть «живёт», как большой круг записи, только намного слабее (#528):
+    // лёгкое «печенье» вращается, вокруг дышит бледное облако. Разгоняется при появлении и гаснет,
+    // когда кнопка выключается (текст стёрли). Всё читается только при отрисовке — без перекомпоновки
+    val lively = if (rememberAnimationsEnabled()) rememberLivelyCircle(SPIN_MS * SEND_SLOWDOWN, BREATH_MS * SEND_SLOWDOWN) else null
+    val live = remember { Animatable(0f) }
+    val liveTarget = enabled && lively != null
+    LaunchedEffect(liveTarget) {
+        live.animateTo(if (liveTarget) 1f else 0f, tween(if (liveTarget) SEND_LIVE_IN_MS else SEND_SWAP_MS))
+    }
+    val fill = if (enabled || keepAccent) colors.accent else colors.fill
+    Box(
+        Modifier.drawBehind {
+            val k = live.value
+            if (lively == null || k <= 0f) return@drawBehind
+            // Облако — за кнопкой и почти не выходит за неё; касания не ловит
+            val grow = (1f + (SEND_CLOUD_BASE + SEND_CLOUD_BREATH * lively.breath) * k) * (1f - SEND_PRESS_SHRINK * press)
+            lively.drawCloud(this, colors.accent.copy(alpha = SEND_CLOUD_ALPHA * k), grow, SEND_COOKIE * k, lively.angle)
+        },
+    ) {
         Box(
             modifier = Modifier
                 .size(PillHeight)
@@ -486,7 +517,15 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit, menu: SendMenu?, k
                     shape = RoundedCornerShape(percent = (50f - SEND_PRESS_CORNER * press).roundToInt().coerceIn(0, 50))
                     clip = true
                 }
-                .background(if (enabled || keepAccent) colors.accent else colors.fill)
+                .drawBehind {
+                    val wobble = SEND_COOKIE * live.value
+                    // Под пальцем — прежний скруглённый квадрат: форму даёт обрезка слоя
+                    if (lively != null && wobble > 0f && press == 0f) {
+                        lively.drawBody(this, fill, 1f, wobble, lively.angle)
+                    } else {
+                        drawRect(fill)
+                    }
+                }
                 .combinedClickable(
                     interactionSource = interaction,
                     indication = null,
