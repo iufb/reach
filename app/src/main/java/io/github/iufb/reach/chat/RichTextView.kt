@@ -161,7 +161,7 @@ private fun Modifier.spoilerDust(
     val density = LocalDensity.current
     val dust = remember(text, layout, density) {
         val l = layout ?: return@remember null
-        SpoilerDust(spoilerRects(text, l), density)
+        SpoilerDust(spoilerRects(text, l), density, salt = text.hashCode())
     } ?: return this
     val band = with(density) { REVEAL_BAND.toPx() }
     return pointerInput(text) {

@@ -103,7 +103,12 @@ internal fun rememberSpoilerTime(): State<Float> {
  * время жизни, сдвиг фазы, зерно. Положение на каждом «круге жизни» выводится из зерна и номера
  * круга, так что частица каждый раз рождается в новом месте, а хранить ничего не нужно.
  */
-internal class SpoilerDust(val rects: List<Rect>, density: Density) {
+internal class SpoilerDust(
+    val rects: List<Rect>,
+    density: Density,
+    /** Своё у каждого текста: иначе у всех сообщений одинаковый узор пыли. */
+    salt: Int = 0,
+) {
     val count: Int
     private val rectOf: IntArray
     private val life: FloatArray
@@ -129,7 +134,7 @@ internal class SpoilerDust(val rects: List<Rect>, density: Density) {
         var i = 0
         counts.forEachIndexed { r, n ->
             repeat(n) {
-                val s = hash(i * 0x9E3779B1.toInt() + r * 0x85EBCA6B.toInt())
+                val s = hash(i * 0x9E3779B1.toInt() + r * 0x85EBCA6B.toInt() + salt * 0x27D4EB2F)
                 rectOf[i] = r
                 life[i] = LIFE_MIN + unit(s) * LIFE_RANGE
                 offset[i] = unit(s ushr 8) * life[i]
@@ -192,7 +197,7 @@ internal class SpoilerDust(val rects: List<Rect>, density: Density) {
         scope.drawIntoCanvas { canvas ->
             for (level in 1 until LEVELS) {
                 if (sizes[level] == 0) continue
-                paint.color = color.copy(alpha = color.alpha * (level + 0.5f) / LEVELS).toArgb()
+                paint.color = color.copy(alpha = color.alpha * MAX_ALPHA * (level + 0.5f) / LEVELS).toArgb()
                 canvas.nativeCanvas.drawPoints(Buffers.points[level], 0, sizes[level], paint)
             }
         }
@@ -255,7 +260,7 @@ internal fun MediaSpoilerCover(hidden: Boolean, modifier: Modifier = Modifier) {
 private val SPOILER_BLUR = 24.dp
 /** Одна частица на квадрат со стороной [STEP]. */
 private val STEP = 4.dp
-private val POINT = 1.4.dp
+private val POINT = 1.15.dp
 /** Скорость дрейфа (максимальная). */
 private val SPEED = 7.dp
 private const val LIFE_MIN = 0.9f
@@ -267,6 +272,8 @@ private const val DIRECTIONS = 64
 private const val LEVELS = 6
 /** Насколько волна раскрытия выталкивает пыль: доля глубины за фронтом. */
 private const val PUSH = 0.7f
+/** Самая яркая частица — не сплошной цвет текста: пыль как в iOS, серая, а не чёрная. */
+private const val MAX_ALPHA = 0.8f
 
 /** Медиа под спойлером в ленте: первый тап раскрывает, следующие — открывают просмотр. */
 internal class MediaSpoiler(private val revealed: MutableState<Boolean>, private val hasSpoiler: Boolean) {
