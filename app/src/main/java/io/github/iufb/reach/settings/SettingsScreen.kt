@@ -87,6 +87,8 @@ fun SettingsScreen(
     /** «Изменить профиль»: имя, о себе, имя пользователя. */
     onEditProfile: () -> Unit,
     onOpenAutoDownload: () -> Unit,
+    /** Настройки → Оформление (обои для чатов, #543). */
+    onOpenAppearance: (() -> Unit)? = null,
     /** Настройки → Шрифт. */
     onOpenFont: (() -> Unit)? = null,
     onOpenLanguage: (() -> Unit)? = null,
@@ -165,6 +167,7 @@ fun SettingsScreen(
                             LinkSection(
                                 listOfNotNull(
                                     SettingsLink(R.string.autodownload_title, R.drawable.ic_download, CellIconColors.Green, onOpenAutoDownload),
+                                    onOpenAppearance?.let { SettingsLink(R.string.appearance_title, R.drawable.ic_brush, CellIconColors.Teal, it) },
                                     onOpenFont?.let { SettingsLink(R.string.font_title, R.drawable.ic_text, CellIconColors.Blue, it, textFont ?: INTER) },
                                     onOpenLanguage?.let { SettingsLink(R.string.language_title, R.drawable.ic_globe, CellIconColors.Purple, it, language) },
                                 ),
@@ -344,7 +347,7 @@ private object SettingsShapes {
 
 private val HEADER_TOP = 8.dp
 /** Строк в карточках скелетона: «Изменить фото», общие разделы, приватность. */
-private val SKELETON_SECTIONS = listOf(1, 4, 2)
+private val SKELETON_SECTIONS = listOf(1, 5, 2)
 /** Стандартный текстовый шрифт, когда свой не выбран. */
 private const val INTER = "Inter"
 private val AVATAR = 100.dp
