@@ -8,7 +8,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -26,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +38,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -57,6 +62,7 @@ import io.github.iufb.reach.media.rememberVideoPlayers
 import io.github.iufb.reach.ui.components.ContainedLoadingIndicator
 import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
 import io.github.iufb.reach.ui.theme.ReachMotion
+import kotlinx.coroutines.flow.first
 
 /**
  * Видеокружок без пузыря (PRODUCT.md §4.4). Тапы обрабатывает вызывающий: так долгое нажатие и
@@ -69,6 +75,7 @@ import io.github.iufb.reach.ui.theme.ReachMotion
  * [isViewed] — у входящих непросмотренных рядом с длительностью точка.
  * [pressSource] — нажатия того же `combinedClickable`, что в [modifier]: кружок слегка сжимается.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun VideoNoteView(
     note: VideoNoteInfo,
@@ -95,9 +102,21 @@ internal fun VideoNoteView(
         ReachMotion.fastSpatial(),
         label = "notePress",
     )
+    // Лента прижата к низу, и кружок растёт вверх, под шапку: увеличившись, докручиваем его в видимую часть
+    val requester = remember { BringIntoViewRequester() }
+    val density = LocalDensity.current
+    val topInset = with(density) { (LocalListTopInset.current + NOW_PLAYING_ALLOWANCE).toPx() }
+    val expandedPx = with(density) { expandedSize.toPx() }
+    val current = playback != null
+    LaunchedEffect(current) {
+        if (!current) return@LaunchedEffect
+        snapshotFlow { noteSize }.first { it == expandedSize }
+        requester.bringIntoView(Rect(0f, -topInset, expandedPx, expandedPx))
+    }
     // width + aspectRatio, а не size: в узкой колонке кружок уменьшается, но остаётся кругом
     Box(
         modifier
+            .bringIntoViewRequester(requester)
             .width(noteSize)
             .aspectRatio(1f)
             .graphicsLayer {
@@ -225,6 +244,11 @@ private val NOTE_SIZE = 220.dp
 /** Увеличенный кружок: ширина экрана без этого отступа, но не больше [NOTE_EXPANDED_MAX] (планшеты). */
 private val NOTE_EXPANDED_INSET = 48.dp
 private val NOTE_EXPANDED_MAX = 420.dp
+/** Плашка «сейчас играет» появляется под шапкой вместе с кружком и в отступ ленты не входит. */
+private val NOW_PLAYING_ALLOWANCE = 64.dp
+
+/** Верхний отступ ленты сообщений (шапка поверх неё): докручивая кружок, не прячем его под шапку. */
+internal val LocalListTopInset = compositionLocalOf { 0.dp }
 private const val PRESSED_SCALE = 0.96f
 private val PAUSED_BADGE = 56.dp
 private val PAUSED_ICON = 28.dp

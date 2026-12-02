@@ -1004,6 +1004,7 @@ private fun MessageList(
     }
     Box(Modifier.fillMaxSize()) {
     // reverseLayout: индекс 0 — самое новое сообщение, внизу экрана
+    CompositionLocalProvider(LocalListTopInset provides contentPadding.calculateTopPadding()) {
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -1061,6 +1062,7 @@ private fun MessageList(
                 SkeletonBubbleRow(index + 1, isChannel)
             }
         }
+    }
     }
     ScrollToBottomButton(
         visible = state.opened && (away || !state.reachedNewest),
