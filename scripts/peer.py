@@ -258,7 +258,9 @@ async def dispatch(client: TelegramClient, a) -> None:
         ]))
         print(f"Импортировано: {[u.id for u in r.users] or 'никого (номер не зарегистрирован?)'}")
     elif c == "send":
-        m = await client.send_message(await peer(client, a.peer), a.text, reply_to=a.reply_to)
+        m = await client.send_message(
+            await peer(client, a.peer), a.text, reply_to=a.reply_to, parse_mode="html" if a.html else "md",
+        )
         print(f"id={m.id}")
     elif c in ("photo", "video", "file", "audio", "voice", "round"):
         m = await client.send_file(
@@ -368,6 +370,7 @@ def main() -> None:
 
     s = sub.add_parser("send", help="текст")
     s.add_argument("peer"); s.add_argument("text"); s.add_argument("--reply-to", type=int)
+    s.add_argument("--html", action="store_true", help="текст в HTML: <b>, <i>, <tg-spoiler>…")
     for kind, helptext in [("photo", "фото"), ("video", "видео"), ("file", "файл документом"),
                            ("audio", "музыкальный трек (mp3: плеер, а не документ)"),
                            ("voice", "голосовое (ogg/opus)"), ("round", "видеокружок (квадратное mp4)")]:
