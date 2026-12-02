@@ -148,4 +148,3 @@ private fun PlayerSurface(player: Player) {
 
 private val NOTE_SIZE = 220.dp
 private val RING_WIDTH = 3.dp
-private 
