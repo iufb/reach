@@ -5,6 +5,7 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,13 +64,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -78,9 +84,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.iufb.reach.ui.shapes.ReachShapes
+import io.github.iufb.reach.ui.shapes.ShapePath
 import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -134,6 +147,17 @@ fun ReachTabBar(
     // Значок выбранной вкладки при посадке линзы: сжимается и отпрыгивает обратно (#404)
     val iconScale = remember { Animatable(1f) }
     var bouncing by remember { mutableIntStateOf(-1) }
+    val animated = rememberAnimationsEnabled()
+    // Печенье под значком при посадке линзы (#551): секунды с начала, COOKIE_DONE — не видно
+    val cookie = remember { Animatable(COOKIE_DONE) }
+    var cookieIndex by remember { mutableIntStateOf(-1) }
+    val cookiePath = remember { ShapePath().of(ReachShapes.cookie9) }
+    // Желейная кромка пузыря (#551): амплитуда волны в px и её фаза; читаются только при отрисовке
+    var jelly by remember { mutableFloatStateOf(0f) }
+    var jellyPhase by remember { mutableFloatStateOf(0f) }
+    // Скорость пальца при перетаскивании линзы, px/с — не состояние, читается в цикле кадров
+    val dragSpeed = remember { floatArrayOf(0f) }
+    val density = LocalDensity.current.density
     var placed by remember { mutableStateOf(false) }
     // Палец, который тащит линзу: x в координатах ряда вкладок; null — не тащат
     var dragX by remember { mutableStateOf<Float?>(null) }
@@ -148,6 +172,14 @@ fun ReachTabBar(
      */
     suspend fun land(index: Int) = coroutineScope {
         bouncing = index
+        if (animated) {
+            // Отдельно от посадки: переключение вкладки отменяет посадку, а печенье должно догаснуть
+            scope.launch {
+                cookieIndex = index
+                cookie.snapTo(0f)
+                cookie.animateTo(COOKIE_DONE, tween((COOKIE_DONE * 1000).toInt(), easing = LinearEasing))
+            }
+        }
         iconScale.snapTo(1f)
         iconScale.animateTo(ICON_SQUASH, tween(ICON_SQUASH_MS, easing = FastOutSlowInEasing))
         launch {
@@ -199,6 +231,7 @@ fun ReachTabBar(
     // Пузырь почти прозрачный: та же заливка, только бледнее; кромка — тонкая тень и блик сверху
     val glassFill = restFill.copy(alpha = restFill.alpha * GLASS_FILL_ALPHA)
     val edge = colors.label
+    val cookieColor = colors.accent
 
     /**
      * Положение и ширина линзы. До первой анимации — прямо из замера вкладок: замер приходит в том же
@@ -225,6 +258,36 @@ fun ReachTabBar(
         return Rect(x - growX * g, -growY * g, x + w + growX * g, rowHeight + growY * g)
     }
 
+    /**
+     * Желейная кромка (#551): пока линза — пузырь, амплитуда волны идёт за скоростью линзы или пальца
+     * и мягко гаснет. Цикл кадров крутится только пока есть стекло или волна; меняет лишь состояние,
+     * которое читает отрисовка, — без рекомпозиций.
+     */
+    LaunchedEffect(animated) {
+        if (!animated) return@LaunchedEffect
+        snapshotFlow { glassness() > 0f }.collect { glass ->
+            if (!glass) return@collect
+            var last = -1L
+            while (glassness() > 0f || jelly > JELLY_EPS) {
+                withFrameNanos { now ->
+                    val dt = if (last < 0) 0f else (now - last) / 1e9f
+                    last = now
+                    val speed = if (dragX != null) dragSpeed[0] else maxOf(abs(lensL.velocity), abs(lensR.velocity))
+                    dragSpeed[0] *= exp(-dt * DRAG_SPEED_DECAY)
+                    val target = minOf(JELLY_MAX_DP, speed / density / JELLY_SPEED_DP) * density * glassness()
+                    val rate = if (target > jelly) JELLY_RISE else JELLY_FALL
+                    jelly += (target - jelly) * minOf(1f, dt * rate)
+                    jellyPhase += dt * JELLY_PHASE_SPEED
+                }
+            }
+            jelly = 0f
+        }
+    }
+    // Один путь на каждое место отрисовки: перезаписывается каждый кадр, без новых объектов
+    val fillPath = remember { Path() }
+    val baseClip = remember { Path() }
+    val accentClip = remember { Path() }
+
     Box(
         modifier
             .fillMaxWidth()
@@ -245,21 +308,38 @@ fun ReachTabBar(
                 val g = glassness()
                 val pad = INNER_PAD.toPx()
                 val r = lensRect(g, size.height - pad * 2, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx()).translate(Offset(pad, pad))
-                val corner = CornerRadius(r.height / 2)
-                drawRoundRect(lerp(restFill, glassFill, g), r.topLeft, r.size, corner)
+                val lens = fillPath.setLens(r, jelly * g, jellyPhase)
+                drawPath(lens, lerp(restFill, glassFill, g))
                 val d = dim.value * (1f - g)
-                if (d > 0f) drawRoundRect(Color.Black.copy(alpha = FILL_DIM_ALPHA * d), r.topLeft, r.size, corner)
+                if (d > 0f) drawPath(lens, Color.Black.copy(alpha = FILL_DIM_ALPHA * d))
+                // Печенье под значком вкладки, на которую села линза: раскрывается пружиной, делает
+                // пол-оборота и растворяется (как у кнопки отправки, #528)
+                val t = cookie.value
+                val tab = bounds.getOrNull(cookieIndex)
+                if (t < COOKIE_DONE && tab != null) {
+                    val radius = COOKIE_RADIUS.toPx() * springProgress(t)
+                    val turn = 1f - (1f - minOf(1f, t / COOKIE_TURN_S)).let { it * it * it }
+                    val alpha = if (t < COOKIE_FADE_AT) COOKIE_ALPHA
+                    else COOKIE_ALPHA * (1f - (t - COOKIE_FADE_AT) / (COOKIE_DONE - COOKIE_FADE_AT)).coerceIn(0f, 1f)
+                    val cx = pad + tab.first + tab.second / 2
+                    val cy = size.height / 2 - COOKIE_LIFT.toPx()
+                    clipPath(lens) {
+                        translate(cx, cy) {
+                            rotate(180f * turn, pivot = Offset.Zero) {
+                                scale(radius, radius, pivot = Offset.Zero) { drawPath(cookiePath, cookieColor.copy(alpha = alpha)) }
+                            }
+                        }
+                    }
+                }
                 if (g > 0f) {
-                    drawRoundRect(edge.copy(alpha = 0.14f * g), r.topLeft, r.size, corner, style = Stroke(width = 1.dp.toPx()))
-                    drawRoundRect(
+                    drawPath(lens, edge.copy(alpha = 0.14f * g), style = Stroke(width = 1.dp.toPx()))
+                    drawPath(
+                        lens,
                         Brush.verticalGradient(
                             listOf(Color.White.copy(alpha = 0.7f * g), Color.White.copy(alpha = 0.08f * g), Color.White.copy(alpha = 0.35f * g)),
                             startY = r.top,
                             endY = r.bottom,
                         ),
-                        r.topLeft,
-                        r.size,
-                        corner,
                         style = Stroke(width = 1.dp.toPx()),
                     )
                 }
@@ -276,8 +356,14 @@ fun ReachTabBar(
                         val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
                             ?: return@awaitEachGesture
                         dragX = start.position.x
+                        dragSpeed[0] = 0f
                         horizontalDrag(start.id) { change ->
                             dragX = change.position.x
+                            val dtMs = change.uptimeMillis - change.previousUptimeMillis
+                            if (dtMs > 0) {
+                                val v = abs(change.position.x - change.previousPosition.x) / dtMs * 1000f
+                                dragSpeed[0] += (v - dragSpeed[0]) * 0.5f
+                            }
                             change.consume()
                         }
                         val x = dragX ?: return@awaitEachGesture
@@ -317,8 +403,9 @@ fun ReachTabBar(
                 iconScaleOf,
                 Modifier.drawWithContent {
                     if (lensSpan().second <= 0f) return@drawWithContent drawContent()
-                    val r = lensRect(glassness(), size.height, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx())
-                    val path = Path().apply { addRoundRect(RoundRect(r, CornerRadius(r.height / 2))) }
+                    val g = glassness()
+                    val r = lensRect(g, size.height, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx())
+                    val path = baseClip.setLens(r, jelly * g, jellyPhase)
                     clipPath(path, ClipOp.Difference) { this@drawWithContent.drawContent() }
                 },
             ) { index, tab ->
@@ -338,8 +425,9 @@ fun ReachTabBar(
                     .clearAndSetSemantics {}
                     .drawWithContent {
                         if (lensSpan().second <= 0f) return@drawWithContent
-                        val r = lensRect(glassness(), size.height, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx())
-                        val path = Path().apply { addRoundRect(RoundRect(r, CornerRadius(r.height / 2))) }
+                        val g = glassness()
+                        val r = lensRect(g, size.height, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx())
+                        val path = accentClip.setLens(r, jelly * g, jellyPhase)
                         // Стекло-лупа: под пузырём вкладки крупнее (на любом Android, без шейдера)
                         val zoom = 1f + LENS_ZOOM * glassness()
                         clipPath(path) { scale(zoom, r.center) { this@drawWithContent.drawContent() } }
@@ -425,6 +513,59 @@ private fun Badge(count: Int, modifier: Modifier) {
 }
 
 /**
+ * Контур линзы в [r] — капсула; при [wobble] > 0 (px) край волнуется: две бегущие по контуру волны
+ * с фазой [phase] (#551). Путь перезаписывается и возвращается — без новых объектов на кадр.
+ */
+private fun Path.setLens(r: Rect, wobble: Float, phase: Float): Path {
+    rewind()
+    if (wobble < WOBBLE_MIN_PX) {
+        addRoundRect(RoundRect(r, CornerRadius(r.height / 2)))
+        return this
+    }
+    val radius = minOf(r.width, r.height) / 2
+    val straight = (r.width - radius * 2).coerceAtLeast(0f)
+    val arc = (PI * radius).toFloat()
+    val perimeter = straight * 2 + arc * 2
+    for (k in 0 until JELLY_POINTS) {
+        val f = k.toFloat() / JELLY_POINTS
+        var s = f * perimeter
+        val px: Float
+        val py: Float
+        val nx: Float
+        val ny: Float
+        if (s < straight) {
+            px = r.left + radius + s; py = r.top; nx = 0f; ny = -1f
+        } else if (s - straight < arc) {
+            s -= straight
+            val a = -PI.toFloat() / 2 + s / radius
+            nx = cos(a); ny = sin(a)
+            px = r.right - radius + radius * nx; py = r.top + radius + radius * ny
+        } else if (s - straight - arc < straight) {
+            s -= straight + arc
+            px = r.right - radius - s; py = r.bottom; nx = 0f; ny = 1f
+        } else {
+            s -= straight * 2 + arc
+            val a = PI.toFloat() / 2 + s / radius
+            nx = cos(a); ny = sin(a)
+            px = r.left + radius + radius * nx; py = r.top + radius + radius * ny
+        }
+        val tau = 2 * PI.toFloat() * f
+        val off = wobble * (sin(JELLY_WAVES * tau + phase) + JELLY_SECOND * sin((JELLY_WAVES + 3) * tau - phase * 1.7f))
+        if (k == 0) moveTo(px + nx * off, py + ny * off) else lineTo(px + nx * off, py + ny * off)
+    }
+    close()
+    return this
+}
+
+/** Пружина 0 → 1 с перелётом (затухание 0,5) — раскрытие печенья по времени [t] в секундах. */
+private fun springProgress(t: Float): Float {
+    val zeta = COOKIE_DAMPING
+    val w = COOKIE_OMEGA
+    val wd = w * sqrt(1 - zeta * zeta)
+    return 1 - exp(-zeta * w * t) * (cos(wd * t) + zeta * w / wd * sin(wd * t))
+}
+
+/**
  * Искажение под стеклянной линзой: у кромки содержимое тянется к центру, как в толстом стекле.
  * `lens` — прямоугольник линзы (left, top, right, bottom) в пикселях слоя, `strength` — 0…1.
  */
@@ -471,3 +612,27 @@ private const val ICON_DAMPING = 0.45f
 private const val ICON_STIFFNESS = 700f
 private const val CAPSULE_SWELL = 0.025f
 private const val GLASS_FILL_ALPHA = 0.3f
+/** Печенье при посадке (#551): радиус, подъём над центром ряда (к значку), прозрачность и тайминги. */
+private val COOKIE_RADIUS = 19.dp
+private val COOKIE_LIFT = 8.dp
+private const val COOKIE_ALPHA = 0.22f
+private const val COOKIE_TURN_S = 0.65f
+private const val COOKIE_FADE_AT = 0.4f
+private const val COOKIE_DONE = 0.75f
+private const val COOKIE_DAMPING = 0.5f
+private const val COOKIE_OMEGA = 16f
+/**
+ * Желейная кромка (#551): амплитуда растёт на 1 dp на каждые [JELLY_SPEED_DP] dp/с скорости, не больше
+ * [JELLY_MAX_DP]; нарастает и гаснет с разной скоростью (1/с); волн по контуру и доля второй волны.
+ */
+private const val JELLY_MAX_DP = 4.5f
+private const val JELLY_SPEED_DP = 160f
+private const val JELLY_RISE = 14f
+private const val JELLY_FALL = 5f
+private const val JELLY_PHASE_SPEED = 18f
+private const val JELLY_WAVES = 5
+private const val JELLY_SECOND = 0.45f
+private const val JELLY_POINTS = 128
+private const val JELLY_EPS = 0.05f
+private const val WOBBLE_MIN_PX = 0.05f
+private const val DRAG_SPEED_DECAY = 8f
