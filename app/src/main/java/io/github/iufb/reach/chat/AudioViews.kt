@@ -49,6 +49,7 @@ import io.github.iufb.reach.media.AudioState
 import io.github.iufb.reach.media.AudioTrack
 import io.github.iufb.reach.media.rememberAudioPlayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -208,6 +209,15 @@ private fun NowPlayingContent(track: AudioTrack, state: AudioState, player: Audi
                         }
                     }
                 }
+                // Скорость — у голосовых и кружков (#514); у музыки, как в iOS, её нет
+                if (track.isMessageMedia) {
+                    SpeedPill(
+                        speed = state.speed,
+                        onClick = player::cycleSpeed,
+                        textColor = colors.accent,
+                        containerColor = colors.accent.copy(alpha = PLAY_FILL_ALPHA),
+                    )
+                }
                 Box(
                     Modifier.size(CLOSE_SIZE).clip(CircleShape).clickable(role = Role.Button, onClick = player::stop),
                     contentAlignment = Alignment.Center,
@@ -233,6 +243,29 @@ private fun NowPlayingContent(track: AudioTrack, state: AudioState, player: Audi
     }
 }
 
+/** Пилюля скорости «1×», «1,5×», «2×»: тап — следующая скорость общей очереди воспроизведения. */
+@Composable
+internal fun SpeedPill(speed: Float, onClick: () -> Unit, textColor: Color, containerColor: Color, modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.player_speed, formatSpeed(speed))
+    Box(
+        modifier
+            .clip(RoundedCornerShape(SPEED_CORNER))
+            .background(containerColor)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.player_speed_change), onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = textColor, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** 1 → «1», 1,5 → «1,5» с десятичным разделителем языка. */
+@Composable
+private fun formatSpeed(speed: Float): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return if (speed % 1f == 0f) speed.toInt().toString() else java.text.DecimalFormat("0.#", java.text.DecimalFormatSymbols(locale)).format(speed)
+}
+
 @Composable
 private fun trackTitle(track: AudioTrack): String = when {
     track.title.isNotBlank() -> track.title
@@ -247,6 +280,7 @@ private fun messageMediaLabel(track: AudioTrack): String =
 private val AUDIO_INFO_WIDTH = 200.dp
 private val PLAY_SIZE = 34.dp
 private val CLOSE_SIZE = 36.dp
+private val SPEED_CORNER = 8.dp
 private val PROGRESS_HEIGHT = 8.dp
 private const val PLAY_FILL_ALPHA = 0.12f
 private const val TRACK_ALPHA = 0.2f

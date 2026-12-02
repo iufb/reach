@@ -65,6 +65,8 @@ data class AudioState(
     val hasPrevious: Boolean = false,
     /** Ждёт данных: файл ещё качается или буфер пуст. */
     val isBuffering: Boolean = false,
+    /** Скорость, одна на всё приложение: 1, 1,5 или 2 (#514). */
+    val speed: Float = 1f,
 ) {
     fun isCurrent(chatId: Long, messageId: Long) = track?.chatId == chatId && track.messageId == messageId
 
@@ -86,6 +88,9 @@ class AudioPlayer @Inject constructor(
     private val _state = MutableStateFlow(AudioState())
     val state: StateFlow<AudioState> = _state.asStateFlow()
 
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private var speed: Float = prefs.getFloat(KEY_SPEED, 1f).takeIf { it in SPEEDS } ?: 1f
+
     private var queue: List<AudioTrack> = emptyList()
     private var ticker: Job? = null
     /** Подключение к [PlaybackService]: пока оно есть, сервис жив и показывает уведомление. */
@@ -102,7 +107,10 @@ class AudioPlayer @Inject constructor(
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
-            .also { it.addListener(listener) }
+            .also {
+                it.addListener(listener)
+                it.setPlaybackSpeed(speed)
+            }
     }
 
     private val listener = object : Player.Listener {
@@ -160,6 +168,17 @@ class AudioPlayer @Inject constructor(
         publish()
     }
 
+    /**
+     * Следующая скорость: 1 → 1,5 → 2 → 1. Общая для голосовых, кружков и музыки, помнится после
+     * перезапуска. Высота голоса не меняется: `setPlaybackSpeed` оставляет pitch 1.
+     */
+    fun cycleSpeed() {
+        speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
+        prefs.edit().putFloat(KEY_SPEED, speed).apply()
+        player.setPlaybackSpeed(speed)
+        publish()
+    }
+
     fun next() {
         if (player.hasNextMediaItem()) player.seekToNextMediaItem()
     }
@@ -212,6 +231,7 @@ class AudioPlayer @Inject constructor(
             hasNext = player.hasNextMediaItem(),
             hasPrevious = player.hasPreviousMediaItem(),
             isBuffering = player.playbackState == Player.STATE_BUFFERING,
+            speed = speed,
         )
     }
 
@@ -252,5 +272,8 @@ class AudioPlayer @Inject constructor(
     private companion object {
         const val TICK_MS = 100L
         const val RESTART_THRESHOLD_MS = 3000L
+        const val PREFS = "audio_player"
+        const val KEY_SPEED = "speed"
+        val SPEEDS = listOf(1f, 1.5f, 2f)
     }
 }

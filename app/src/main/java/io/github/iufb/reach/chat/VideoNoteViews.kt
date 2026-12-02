@@ -183,6 +183,16 @@ internal fun VideoNoteView(
                 isPlaying = playback.isPlaying,
             )
         }
+        if (playback != null) {
+            // Поверх кольца: тап по пилюле не начинает перемотку
+            SpeedPill(
+                speed = playback.speed,
+                onClick = player::cycleSpeed,
+                textColor = Color.White,
+                containerColor = Color.Black.copy(alpha = 0.5f),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp),
+            )
+        }
         if (!autoPlay && playback == null) {
             DownloadBadge(note.size, onClick = { requested = true })
         }
