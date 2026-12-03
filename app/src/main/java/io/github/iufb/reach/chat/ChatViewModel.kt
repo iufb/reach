@@ -40,6 +40,8 @@ import io.github.iufb.reach.photoedit.RenderedPhoto
 import android.graphics.Bitmap
 import io.github.iufb.reach.media.describeVideoNote
 import kotlinx.coroutines.delay
+import io.github.iufb.reach.BuildConfig
+import io.github.iufb.reach.R
 import kotlinx.coroutines.flow.Flow
 import io.github.iufb.reach.chats.LinkPreview
 import io.github.iufb.reach.chats.toModel
@@ -980,17 +982,44 @@ class ChatViewModel @Inject constructor(
     fun attachImages(uris: List<Uri>, done: () -> Unit) {
         viewModelScope.launch {
             try {
+                var failure: Throwable? = null
                 val images = uris.mapNotNull { uri ->
-                    runCatching { importer.importImage(uri) }
-                        .onFailure { Log.w(TAG, "import dropped image failed", it) }
+                    runCatching { importDropped(uri) }
+                        .onFailure {
+                            Log.w(TAG, "import dropped image $uri failed", it)
+                            failure = it
+                        }
                         .getOrNull()
                 }
-                if (images.size < uris.size) _sendError.value = userErrors.message(java.io.IOException("import failed"))
+                failure?.let { e ->
+                    val reason = userErrors.text(R.string.chat_drop_read_failed)
+                    // В отладочных сборках — и само исключение: на чужом устройстве logcat не прочитать
+                    _sendError.value = if (BuildConfig.DEBUG) "$reason (${e.javaClass.simpleName}: ${e.message})" else reason
+                }
                 _attached.update { (it + images).take(MAX_ATTACHED) }
             } finally {
                 done()
             }
         }
+    }
+
+    /**
+     * Превью скриншота можно тащить раньше, чем система допишет файл: пока он «в процессе»
+     * (MediaStore IS_PENDING), чужим приложениям его не открыть. Поэтому несколько попыток.
+     */
+    private suspend fun importDropped(uri: Uri): ImportedImage {
+        var last: Throwable? = null
+        repeat(DROP_IMPORT_ATTEMPTS) { attempt ->
+            try {
+                return importer.importImage(uri)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+                if (attempt < DROP_IMPORT_ATTEMPTS - 1) delay(DROP_IMPORT_RETRY_MS * (attempt + 1))
+            }
+        }
+        throw last ?: java.io.IOException("can't read $uri")
     }
 
     fun removeAttached(image: ImportedImage) {
@@ -1359,6 +1388,9 @@ class ChatViewModel @Inject constructor(
         const val MAX_EMOJI_EFFECTS = 4
         /** Альбом в Telegram — до 10 фото. */
         const val MAX_ATTACHED = 10
+        /** Попытки прочитать брошенную картинку: 200 + 400 + 600 + 800 мс ожидания. */
+        const val DROP_IMPORT_ATTEMPTS = 5
+        const val DROP_IMPORT_RETRY_MS = 200L
         const val EMOJI_EFFECT_TIMEOUT_MS = 6_000L
         const val PINNED_LIMIT = HistoryPrefetch.PINNED_LIMIT
         const val STOP_TIMEOUT_MS = 5_000L
