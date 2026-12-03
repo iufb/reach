@@ -16,6 +16,7 @@ class RetellController(
     private val scope: CoroutineScope,
     private val retell: Retell,
     private val ai: OnDeviceAi,
+    private val settings: AiSettings,
 ) {
     private val _state = MutableStateFlow<RetellState?>(null)
 
@@ -30,7 +31,9 @@ class RetellController(
     private var job: Job? = null
     private var waiting: Job? = null
 
-    fun start(chatId: Long) {
+    /** [language] — выбранный в шторке; запоминаем его для следующих Пересказов. */
+    fun start(chatId: Long, language: AiLanguage = settings.state.value.retellIn) {
+        if (language != settings.state.value.retellIn) settings.update { it.copy(retellLanguage = language) }
         if (ai.status.value != ModelStatus.Ready) {
             _needModel.value = true
             waiting?.cancel()
@@ -38,18 +41,18 @@ class RetellController(
                 ai.status.first { it == ModelStatus.Ready }
                 if (_needModel.value) {
                     _needModel.value = false
-                    run(chatId)
+                    run(chatId, language)
                 }
             }
             return
         }
-        run(chatId)
+        run(chatId, language)
     }
 
-    private fun run(chatId: Long) {
+    private fun run(chatId: Long, language: AiLanguage) {
         job?.cancel()
         job = scope.launch {
-            retell.run(chatId).collect { _state.value = it }
+            retell.run(chatId, language).collect { _state.value = it }
         }
     }
 

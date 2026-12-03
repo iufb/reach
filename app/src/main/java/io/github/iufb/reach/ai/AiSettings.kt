@@ -20,7 +20,14 @@ data class AiPrefs(
     val transcribe: Boolean = true,
     /** Расшифровывать голосовые на экране сразу, без нажатия (#568); по умолчанию выключено. */
     val autoTranscribe: Boolean = false,
+    /** Язык речи для Расшифровки; `null` — язык интерфейса. */
+    val speechLanguage: AiLanguage? = null,
+    /** Последний выбранный в шторке язык Пересказа; `null` — язык интерфейса. */
+    val retellLanguage: AiLanguage? = null,
 ) {
+    val speech get() = speechLanguage ?: AiLanguage.default()
+    val retellIn get() = retellLanguage ?: AiLanguage.default()
+
     val retellOn get() = enabled && retell
     val editOn get() = enabled && edit
     val transcribeOn get() = enabled && transcribe
@@ -45,6 +52,8 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
             .putBoolean(KEY_EDIT, p.edit)
             .putBoolean(KEY_TRANSCRIBE, p.transcribe)
             .putBoolean(KEY_AUTO_TRANSCRIBE, p.autoTranscribe)
+            .putString(KEY_SPEECH_LANGUAGE, p.speechLanguage?.tag)
+            .putString(KEY_RETELL_LANGUAGE, p.retellLanguage?.tag)
             .apply()
     }
 
@@ -57,6 +66,8 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
             edit = prefs.getBoolean(KEY_EDIT, d.edit),
             transcribe = prefs.getBoolean(KEY_TRANSCRIBE, d.transcribe),
             autoTranscribe = prefs.getBoolean(KEY_AUTO_TRANSCRIBE, d.autoTranscribe),
+            speechLanguage = AiLanguage.of(prefs.getString(KEY_SPEECH_LANGUAGE, null)),
+            retellLanguage = AiLanguage.of(prefs.getString(KEY_RETELL_LANGUAGE, null)),
         )
     }
 
@@ -68,5 +79,7 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
         const val KEY_EDIT = "edit"
         const val KEY_TRANSCRIBE = "transcribe"
         const val KEY_AUTO_TRANSCRIBE = "auto_transcribe"
+        const val KEY_SPEECH_LANGUAGE = "speech_language"
+        const val KEY_RETELL_LANGUAGE = "retell_language"
     }
 }

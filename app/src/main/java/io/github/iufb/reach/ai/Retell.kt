@@ -2,7 +2,6 @@ package io.github.iufb.reach.ai
 
 import android.util.Log
 import io.github.iufb.reach.core.td.TdClient
-import io.github.iufb.reach.ui.format.AppLocale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.drinkless.tdlib.TdApi
@@ -11,6 +10,8 @@ import javax.inject.Inject
 /** Ход и итог Пересказа (#564). */
 data class RetellState(
     val chatId: Long,
+    /** На каком языке тезисы; переключается в шторке. */
+    val language: AiLanguage = AiLanguage.default(),
     /** Непрочитанных сообщений с текстом всего и сколько из них попало в пересказ. */
     val total: Int = 0,
     val used: Int = 0,
@@ -28,14 +29,14 @@ data class RetellState(
 
 /**
  * Пересказ непрочитанного чата на устройстве (#564, ADR-0018): берёт непрочитанные сообщения из TDLib,
- * укладывает последние в лимит модели и просит тезисы на языке интерфейса.
+ * укладывает последние в лимит модели и просит тезисы на выбранном языке.
  */
 class Retell @Inject constructor(
     private val td: TdClient,
     private val ai: OnDeviceAi,
 ) {
-    fun run(chatId: Long): Flow<RetellState> = flow {
-        var state = RetellState(chatId)
+    fun run(chatId: Long, language: AiLanguage): Flow<RetellState> = flow {
+        var state = RetellState(chatId, language)
         emit(state)
         try {
             val chat = td.send(TdApi.GetChat(chatId))
@@ -46,7 +47,7 @@ class Retell @Inject constructor(
             }
             val names = HashMap<String, String>()
             val lines = unread.map { m -> m to "${ChatText.senderName(td, m.senderId, chat, names)}: ${ChatText.oneLine(ChatText.textOf(m.content)!!)}" }
-            val instruction = instruction(chat.title)
+            val instruction = instruction(chat.title, language)
             val budget = ai.tokenLimit() - OnDeviceAi.MAX_OUTPUT_TOKENS - (ai.countTokens(instruction) ?: 200) - MARGIN
             val fitted = fit(lines.map { it.second }, budget)
             val used = lines.takeLast(fitted)
@@ -121,13 +122,13 @@ class Retell @Inject constructor(
         /** Порог непрочитанных, с которого предлагаем Пересказ (#564). */
         const val THRESHOLD = 20
 
-        private fun instruction(title: String): String = if (AppLocale.language == "ru") {
+        private fun instruction(title: String, language: AiLanguage): String = if (language == AiLanguage.Ru) {
             "Ниже непрочитанные сообщения из чата «$title», каждая строка — «Имя: сообщение». Перескажи их " +
                 "по-русски в 3–5 коротких тезисах: о чём говорили, что решили, какие вопросы остались открытыми. " +
                 "Каждый тезис с новой строки и с «• » в начале. Пиши только то, что есть в сообщениях, ничего не выдумывай."
         } else {
             "Below are unread messages from the chat \"$title\", one per line as \"Name: message\". Summarize them " +
-                "in English as 3–5 short bullet points: what was discussed, what was decided, what is still open. " +
+                "in ${language.englishName} as 3–5 short bullet points: what was discussed, what was decided, what is still open. " +
                 "Start each point on a new line with \"• \". Use only what is in the messages, do not invent anything."
         }
 

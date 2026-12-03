@@ -19,6 +19,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,7 +33,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.iufb.reach.R
+import io.github.iufb.reach.ui.components.ActionSheet
 import io.github.iufb.reach.ui.components.BackPill
+import io.github.iufb.reach.ui.components.SheetAction
 import io.github.iufb.reach.ui.components.GlassScope
 import io.github.iufb.reach.ui.components.GroupedCell
 import io.github.iufb.reach.ui.components.GroupedSection
@@ -76,6 +81,18 @@ fun AiSettingsScreen(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltVi
         onPauseOrDispose { }
     }
     val hasNano = nano.supported
+    var choosingSpeech by remember { mutableStateOf(false) }
+    if (choosingSpeech) {
+        ActionSheet(
+            title = stringResource(R.string.ai_speech_language_title),
+            actions = AiLanguage.entries.map { language ->
+                SheetAction(language.title, bold = language == prefs.speech) {
+                    viewModel.update { it.copy(speechLanguage = language) }
+                }
+            },
+            onDismiss = { choosingSpeech = false },
+        )
+    }
     GlassScope {
         Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
             Column(
@@ -120,6 +137,12 @@ fun AiSettingsScreen(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltVi
                             viewModel.update { it.copy(transcribe = on) }
                         }
                         if (prefs.transcribe) {
+                            GroupedCell(
+                                stringResource(R.string.ai_settings_speech_language),
+                                onClick = { choosingSpeech = true },
+                                value = prefs.speech.title,
+                                chevron = true,
+                            )
                             SwitchCell(stringResource(R.string.ai_settings_auto_transcribe), prefs.autoTranscribe, divider = false) { on ->
                                 viewModel.update { it.copy(autoTranscribe = on) }
                             }

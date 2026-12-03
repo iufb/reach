@@ -157,7 +157,8 @@ fun ChatsScreen(
         io.github.iufb.reach.ai.RetellSheet(
             state = retell,
             onDismiss = viewModel.retell::close,
-            onRetry = { viewModel.retell.start(retell.chatId) },
+            onRetry = { viewModel.retell.start(retell.chatId, retell.language) },
+            onLanguage = { viewModel.retell.start(retell.chatId, it) },
             onJump = { messageId -> onOpenMessage(retell.chatId, messageId) },
             onMarkRead = { viewModel.markRead(retell.chatId) },
         )

@@ -57,7 +57,7 @@ class ChatsViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** Пересказ из меню чата (#565). */
-    val retell = io.github.iufb.reach.ai.RetellController(viewModelScope, retellImpl, ai)
+    val retell = io.github.iufb.reach.ai.RetellController(viewModelScope, retellImpl, ai, aiSettings)
 
     val canRetell: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(aiSettings.state, ai.status) { prefs, status ->
         prefs.retellOn && status != io.github.iufb.reach.ai.ModelStatus.Checking && status != io.github.iufb.reach.ai.ModelStatus.Unsupported

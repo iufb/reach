@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.iufb.reach.R
+import io.github.iufb.reach.ui.components.ActionSheet
+import io.github.iufb.reach.ui.components.SheetAction
 import io.github.iufb.reach.ui.format.AppLocale
 import io.github.iufb.reach.ui.theme.ReachTheme
 import java.text.SimpleDateFormat
@@ -278,8 +280,10 @@ internal fun RetellSheet(
     onRetry: () -> Unit,
     onJump: (messageId: Long) -> Unit,
     onMarkRead: () -> Unit,
+    onLanguage: (AiLanguage) -> Unit,
 ) {
     val colors = ReachTheme.colors
+    var choosingLanguage by remember { mutableStateOf(false) }
     AiSheet(onDismiss) { close ->
         Text(
             stringResource(R.string.ai_retell_title),
@@ -303,7 +307,9 @@ internal fun RetellSheet(
                 color = colors.secondaryLabel,
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
+        LanguageChip(state.language, onClick = { choosingLanguage = true }, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(10.dp))
         Column(
             Modifier
                 .fillMaxWidth()
@@ -351,5 +357,34 @@ internal fun RetellSheet(
             SheetButton(stringResource(R.string.ai_retell_mark_read), onClick = { close(onMarkRead) }, primary = false)
         }
         Spacer(Modifier.width(1.dp))
+    }
+    if (choosingLanguage) {
+        ActionSheet(
+            title = stringResource(R.string.ai_retell_language),
+            actions = AiLanguage.entries.map { language ->
+                SheetAction(language.title, bold = language == state.language) {
+                    if (language != state.language) onLanguage(language)
+                }
+            },
+            onDismiss = { choosingLanguage = false },
+        )
+    }
+}
+
+/** «Русский ⌄» под заголовком шторки Пересказа: на каком языке тезисы. */
+@Composable
+private fun LanguageChip(language: AiLanguage, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = ReachTheme.colors
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(colors.fill)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(language.title, style = MaterialTheme.typography.bodyMedium, color = colors.label)
+        Icon(painterResource(R.drawable.ic_chevron_down), contentDescription = null, tint = colors.secondaryLabel, modifier = Modifier.size(14.dp))
     }
 }

@@ -17,13 +17,15 @@ import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.iufb.reach.di.ApplicationScope
-import io.github.iufb.reach.ui.format.AppLocale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,13 +48,14 @@ data class Transcript(
 
 /**
  * Расшифровка голосовых и кружков на устройстве: ML Kit Speech Recognition (ADR-0018). Продвинутый режим
- * (Gemini Nano), где он есть, иначе базовый (Android 12+). Расшифровки живут в памяти, пока открыто
+ * (Gemini Nano), где он есть, иначе базовый (Android 12+). Язык речи — из настроек. Расшифровки живут в памяти, пока открыто
  * приложение — своей базы нет (#568). Одна расшифровка за раз: распознаватель общий.
  */
 @Singleton
 class Transcriber @Inject constructor(
     @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope,
+    private val settings: AiSettings,
 ) {
     private val _status = MutableStateFlow<ModelStatus>(ModelStatus.Checking)
     val status: StateFlow<ModelStatus> = _status.asStateFlow()
@@ -71,13 +74,28 @@ class Transcriber @Inject constructor(
 
     init {
         scope.launch { check() }
+        // Язык речи сменили в настройках: распознаватель под новый язык, старые расшифровки сбрасываем —
+        // скорее всего, они были на чужом языке и кривые
+        scope.launch {
+            settings.state.map { it.speech }.distinctUntilChanged().drop(1).collect {
+                busy.withLock {
+                    recognizer?.close()
+                    recognizer = null
+                    mode = null
+                    download?.cancel()
+                    _status.value = ModelStatus.Checking
+                    _transcripts.value = emptyMap()
+                    check()
+                }
+            }
+        }
     }
 
     fun refresh() {
         scope.launch { check() }
     }
 
-    private fun locale(): Locale = if (AppLocale.language == "ru") Locale.forLanguageTag("ru-RU") else Locale.US
+    private fun locale(): Locale = settings.state.value.speech.locale
 
     private suspend fun check() {
         val current = recognizer
@@ -153,7 +171,7 @@ class Transcriber @Inject constructor(
     fun transcribe(fileId: Int, video: Boolean, path: suspend () -> String) {
         val existing = _transcripts.value[fileId]
         if (existing != null && (existing.running || (!existing.failed && existing.text.isNotEmpty()))) return
-        val client = recognizer ?: return
+        if (recognizer == null) return
         set(fileId) { Transcript(running = true) }
         scope.launch {
             val local = runCatching { path() }.onFailure { Log.w(TAG, "download $fileId failed", it) }.getOrNull()
@@ -162,6 +180,12 @@ class Transcriber @Inject constructor(
                 return@launch
             }
             busy.withLock {
+                // Берём под замком: пока ждали, язык могли сменить и распознаватель пересоздать
+                val client = recognizer
+                if (client == null) {
+                    set(fileId) { it.copy(running = false, failed = true) }
+                    return@withLock
+                }
                 val audio = if (video) withContext(Dispatchers.IO) { extractAudio(File(local)) } else File(local)
                 if (audio == null) {
                     set(fileId) { it.copy(running = false, failed = true) }

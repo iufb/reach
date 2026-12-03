@@ -198,6 +198,9 @@
     <string name="ai_retell_subtitle">Messages: %1$d · since %2$s</string>
     <string name="ai_retell_subtitle_partial">Last %1$d of %2$d · since %3$s</string>
     <string name="ai_retell_title">Summary</string>
+    <string name="ai_retell_language">Summary language</string>
+    <string name="ai_settings_speech_language">Speech language</string>
+    <string name="ai_speech_language_title">Language of voice and video messages</string>
     <string name="ai_retry">Try again</string>
     <string name="ai_settings_auto_transcribe">Transcribe voice messages automatically</string>
     <string name="ai_settings_edit">Edit text</string>

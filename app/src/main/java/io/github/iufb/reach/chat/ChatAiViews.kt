@@ -99,7 +99,8 @@ internal fun ChatAiSheets(ai: ChatAi, retell: RetellState?, modelNeed: ModelNeed
         RetellSheet(
             state = retell,
             onDismiss = ai.retellController::close,
-            onRetry = ai::startRetell,
+            onRetry = { ai.retellController.start(retell.chatId, retell.language) },
+            onLanguage = { ai.retellController.start(retell.chatId, it) },
             onJump = onJump,
             onMarkRead = ai::markAllRead,
         )

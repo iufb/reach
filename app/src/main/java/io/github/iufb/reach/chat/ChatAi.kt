@@ -60,7 +60,7 @@ class ChatAi(
     val transcriber: Transcriber,
     private val files: FilesRepository,
 ) {
-    val retellController = RetellController(scope, retell, onDevice)
+    val retellController = RetellController(scope, retell, onDevice, settings)
 
     private val _modelNeed = MutableStateFlow<ModelNeed?>(null)
 

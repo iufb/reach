@@ -227,6 +227,9 @@
     <string name="ai_retell_subtitle">Сообщений: %1$d · с %2$s</string>
     <string name="ai_retell_subtitle_partial">Последние %1$d из %2$d · с %3$s</string>
     <string name="ai_retell_title">Пересказ</string>
+    <string name="ai_retell_language">Язык пересказа</string>
+    <string name="ai_settings_speech_language">Язык речи</string>
+    <string name="ai_speech_language_title">На каком языке голосовые и кружки</string>
     <string name="ai_retry">Повторить</string>
     <string name="ai_settings_auto_transcribe">Расшифровывать голосовые сразу</string>
     <string name="ai_settings_edit">Правка</string>
