@@ -518,8 +518,11 @@ internal fun fitInside(width: Int, height: Int, viewport: Size): Size {
 internal fun clampPan(offset: Offset, scale: Float, content: Size, viewport: Size): Offset {
     val maxX = ((content.width * scale - viewport.width) / 2f).coerceAtLeast(0f)
     val maxY = ((content.height * scale - viewport.height) / 2f).coerceAtLeast(0f)
-    return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+    return Offset(offset.x.within(maxX), offset.y.within(maxY))
 }
+
+/** В пределах ±[limit]; без запаса — ровно 0 (не −0: так сравнения не путаются). */
+private fun Float.within(limit: Float): Float = if (limit == 0f) 0f else coerceIn(-limit, limit)
 
 private val VIEWER_BACKGROUND = Color.Black
 internal val VIEWER_CONTENT = Color.White
