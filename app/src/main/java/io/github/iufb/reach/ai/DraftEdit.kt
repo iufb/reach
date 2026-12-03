@@ -3,19 +3,45 @@ package io.github.iufb.reach.ai
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
-/** Действие Правки (#566). Порядок — как в меню. */
-enum class EditAction(private val instruction: String) {
-    Fix(
-        "Исправь орфографические, пунктуационные и грамматические ошибки в сообщении ниже. Сохрани смысл, " +
-            "стиль и язык, ничего не добавляй.",
-    ),
-    Friendlier("Перепиши сообщение ниже дружелюбнее и теплее, на том же языке и с тем же смыслом."),
-    Formal("Перепиши сообщение ниже официальнее и вежливее, на том же языке и с тем же смыслом."),
-    Shorter("Сократи сообщение ниже, сохранив главное, на том же языке."),
-    ;
+/** Действие Правки (#566): готовое из меню или свой запрос (#581). */
+sealed interface EditAction {
+    val instruction: String
+
+    data object Fix : EditAction {
+        override val instruction =
+            "Исправь орфографические, пунктуационные и грамматические ошибки в сообщении ниже. Сохрани смысл, " +
+                "стиль и язык, ничего не добавляй."
+    }
+
+    data object Friendlier : EditAction {
+        override val instruction = "Перепиши сообщение ниже дружелюбнее и теплее, на том же языке и с тем же смыслом."
+    }
+
+    data object Formal : EditAction {
+        override val instruction = "Перепиши сообщение ниже официальнее и вежливее, на том же языке и с тем же смыслом."
+    }
+
+    data object Shorter : EditAction {
+        override val instruction = "Сократи сообщение ниже, сохранив главное, на том же языке."
+    }
+
+    /** Свой запрос: указание словами автора («с юмором», «переведи на английский»). */
+    data class Custom(val request: String) : EditAction {
+        override val instruction: String
+            get() = "Перепиши сообщение ниже так, как просит автор: «${request.trim()}». " +
+                "Пиши на том же языке, если автор не просит другой."
+    }
 
     fun prompt(draft: String): String =
         "$instruction Ответь только готовым текстом сообщения, без кавычек и пояснений.\n\nСообщение:\n${draft.trim()}"
+
+    companion object {
+        /** Готовые действия — порядок как в меню. */
+        val presets: List<EditAction> = listOf(Fix, Friendlier, Formal, Shorter)
+
+        /** Длина своего запроса: маленькая модель с длинной инструкцией справляется хуже. */
+        const val MAX_REQUEST = 200
+    }
 }
 
 /** Правка черновика на устройстве (#566, ADR-0018). */
@@ -25,10 +51,35 @@ class DraftEdit @Inject constructor(private val ai: OnDeviceAi) {
     fun run(action: EditAction, draft: String): Flow<String> = ai.generate(action.prompt(draft))
 
     companion object {
-        /** С какого числа слов показываем ✦ в поле ввода. */
-        const val MIN_WORDS = 3
+        /** С какого числа букв показываем ✦ в поле ввода (#582). */
+        const val MIN_LETTERS = 8
 
-        fun clean(text: String): String = text.trim().removeSurrounding("\"").removeSurrounding("«", "»").trim()
+        private val LINK = Regex("""(?i)(?:https?://|www\.)\S+|\S+\.(?:com|ru|org|net|io|me|app|dev|kz|ua|by)(?:/\S*)?""")
+        private val COMMAND = Regex("""^/\w+(?:@\w+)?$""")
+
+        /**
+         * Есть ли в черновике что править (#582): буквы, а не слова — «приветкакдела» тоже текст, а эмодзи,
+         * ссылки и команды бота (`/start`) не в счёт.
+         */
+        fun editable(text: String): Boolean {
+            val t = text.trim()
+            if (COMMAND.matches(t)) return false
+            return LINK.replace(t, " ").count { it.isLetter() } >= MIN_LETTERS
+        }
+
+        /**
+         * Ответ модели без обёртки: кавычки вокруг и вводная строка вида «Вот исправленный текст:», если
+         * её не было в [original] (маленькая модель иногда добавляет её вопреки просьбе).
+         */
+        fun clean(text: String, original: String = ""): String {
+            var t = text.trim()
+            val lines = t.lines()
+            val first = lines.first().trim()
+            if (lines.size > 1 && first.endsWith(':') && first != original.trim().lines().first().trim()) {
+                t = lines.drop(1).joinToString("\n").trim()
+            }
+            return t.removeSurrounding("\"").removeSurrounding("«", "»").trim()
+        }
     }
 }
 

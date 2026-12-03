@@ -1,5 +1,6 @@
 package io.github.iufb.reach.chat
 
+import kotlinx.coroutines.flow.map
 import android.util.Log
 import io.github.iufb.reach.ai.AiSettings
 import io.github.iufb.reach.ai.DraftEdit
@@ -138,7 +139,7 @@ class ChatAi(
         editJob = scope.launch {
             try {
                 draftEdit.run(action, draft).collect { text ->
-                    _proposal.value = _proposal.value?.copy(text = DraftEdit.clean(text))
+                    _proposal.value = _proposal.value?.copy(text = DraftEdit.clean(text, draft))
                 }
                 _proposal.value = _proposal.value?.let { it.copy(running = false, failed = it.text.isBlank()) }
             } catch (e: Throwable) {
@@ -148,6 +149,12 @@ class ChatAi(
             }
         }
     }
+
+    /** Сохранённые свои запросы Правки (#581). */
+    val editRequests: StateFlow<List<String>> = settings.state.map { it.editRequests }
+        .stateIn(scope, SharingStarted.Eagerly, settings.state.value.editRequests)
+
+    fun saveEditRequest(request: String) = settings.saveEditRequest(request)
 
     fun retryEdit() {
         _proposal.value?.let { startEdit(it.action) }

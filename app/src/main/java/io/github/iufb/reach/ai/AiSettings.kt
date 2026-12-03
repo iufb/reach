@@ -24,6 +24,8 @@ data class AiPrefs(
     val speechLanguage: AiLanguage? = null,
     /** Последний выбранный в шторке язык Пересказа; `null` — язык интерфейса. */
     val retellLanguage: AiLanguage? = null,
+    /** Сохранённые свои запросы Правки (#581) — в меню ✦ под готовыми. */
+    val editRequests: List<String> = emptyList(),
 ) {
     val speech get() = speechLanguage ?: AiLanguage.default()
     val retellIn get() = retellLanguage ?: AiLanguage.default()
@@ -42,6 +44,17 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
     private val _state = MutableStateFlow(read())
     val state: StateFlow<AiPrefs> = _state.asStateFlow()
 
+    /** Сохранить свой запрос Правки (#581): в начало списка, без повторов. */
+    fun saveEditRequest(request: String) {
+        val r = normalizeRequest(request)
+        if (r.isEmpty()) return
+        update { p -> p.copy(editRequests = (listOf(r) + p.editRequests.filterNot { it == r }).take(MAX_EDIT_REQUESTS)) }
+    }
+
+    fun removeEditRequest(request: String) {
+        update { p -> p.copy(editRequests = p.editRequests - request) }
+    }
+
     fun update(block: (AiPrefs) -> AiPrefs) {
         _state.update(block)
         val p = _state.value
@@ -54,6 +67,7 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
             .putBoolean(KEY_AUTO_TRANSCRIBE, p.autoTranscribe)
             .putString(KEY_SPEECH_LANGUAGE, p.speechLanguage?.tag)
             .putString(KEY_RETELL_LANGUAGE, p.retellLanguage?.tag)
+            .putString(KEY_EDIT_REQUESTS, p.editRequests.joinToString(REQUEST_SEPARATOR))
             .apply()
     }
 
@@ -68,6 +82,7 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
             autoTranscribe = prefs.getBoolean(KEY_AUTO_TRANSCRIBE, d.autoTranscribe),
             speechLanguage = AiLanguage.of(prefs.getString(KEY_SPEECH_LANGUAGE, null)),
             retellLanguage = AiLanguage.of(prefs.getString(KEY_RETELL_LANGUAGE, null)),
+            editRequests = prefs.getString(KEY_EDIT_REQUESTS, null).orEmpty().split(REQUEST_SEPARATOR).filter { it.isNotBlank() },
         )
     }
 
@@ -81,5 +96,14 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
         const val KEY_AUTO_TRANSCRIBE = "auto_transcribe"
         const val KEY_SPEECH_LANGUAGE = "speech_language"
         const val KEY_RETELL_LANGUAGE = "retell_language"
+        const val KEY_EDIT_REQUESTS = "edit_requests"
+        // Запрос однострочный — разделитель, которого в нём не бывает
+        const val REQUEST_SEPARATOR = "\n"
     }
 }
+
+/** Свой запрос в одну строку, без лишних пробелов. */
+fun normalizeRequest(request: String): String = request.replace(Regex("\\s+"), " ").trim()
+
+/** Сколько своих запросов храним: меню ✦ не должно расти бесконечно. */
+const val MAX_EDIT_REQUESTS = 8
