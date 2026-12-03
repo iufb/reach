@@ -254,6 +254,15 @@ fun ChatScreen(
     deleting?.let { DeleteDialog(it, viewModel::confirmDelete, viewModel::cancelDelete) }
     var viewer by remember { mutableStateOf<Pair<List<ViewerItem>, Int>?>(null) }
     val pickedPhotos by viewModel.pickedPhotos.collectAsStateWithLifecycle()
+    val attached by viewModel.attached.collectAsStateWithLifecycle()
+    val mediaDrop = rememberMediaDropState()
+    // vivo не выдаёт права на брошенный скриншот — читаем его по доступу к галерее
+    val dropNeedsAccess by viewModel.dropNeedsAccess.collectAsStateWithLifecycle()
+    val dropAccessRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        viewModel.onDropAccessResult(result[photoPermissions.first()] == true)
+    }
+    LaunchedEffect(dropNeedsAccess) { if (dropNeedsAccess.isNotEmpty()) dropAccessRequest.launch(photoPermissions) }
+    LaunchedEffect(viewModel) { viewModel.dropNotices.collect { toasts.show(it, R.drawable.ic_photo) } }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_PHOTOS)) {
         viewModel.onPhotosPicked(it)
     }
@@ -432,6 +441,10 @@ fun ChatScreen(
                     ),
                     silent = chat?.takeIf { it.kind == ChatKind.Channel }?.defaultSilent,
                     onToggleSilent = viewModel::toggleDefaultSilent,
+                    attachments = attached,
+                    onRemoveAttachment = viewModel::removeAttached,
+                    drop = mediaDrop,
+                    onAttachImages = viewModel::attachImages,
                 )
             } else {
                 null
@@ -560,7 +573,19 @@ private fun ChatContent(
             LocalReachColors provides chatColors,
             LocalContentColor provides colors.label, LocalMessageMenuOverlay provides menuOverlay, LocalEditFlight provides editFlight,
         ) {
-        Box(Modifier.fillMaxSize()) {
+        // Картинку можно бросить в поле ввода (#571): цель — весь экран, чтобы капля тянулась за пальцем
+        val drop = composer?.drop?.takeIf { composerShown }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (composer?.drop != null) {
+                        Modifier.mediaDropTarget(composer.drop, enabled = drop != null && composer.editing == null, onDrop = composer.onAttachImages)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
         // Лента с шапкой и полем — сверху, под ними клавиатура / панель эмодзи / полоса навигации
         // одним блоком (ChatBottomArea): при их переключении область ленты не меняет размер
         Column(
@@ -614,6 +639,7 @@ private fun ChatContent(
                 NowPlayingBar(onNowPlayingClick)
             }
             recordingOverlay(bottomHeight)
+            drop?.let { MediaDropBlob(it, Modifier.matchParentSize()) }
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomHeight = with(density) { it.height.toDp() } },
             ) {
@@ -626,6 +652,7 @@ private fun ChatContent(
                     selectionBar != null -> SelectionBottomBar(selectionBar)
                 }
             }
+            drop?.let { MediaDropFlight(it, Modifier.matchParentSize()) }
         }
         ChatBottomArea(
             emoji,

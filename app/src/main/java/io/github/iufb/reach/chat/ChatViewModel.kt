@@ -24,6 +24,7 @@ import io.github.iufb.reach.chats.RichText
 import io.github.iufb.reach.chats.SpanKind
 import io.github.iufb.reach.chats.toFormattedText
 import android.net.Uri
+import android.provider.MediaStore
 import io.github.iufb.reach.chats.ChatKind
 import io.github.iufb.reach.chats.GroupRef
 import io.github.iufb.reach.presence.PresenceRepository
@@ -40,6 +41,8 @@ import io.github.iufb.reach.photoedit.RenderedPhoto
 import android.graphics.Bitmap
 import io.github.iufb.reach.media.describeVideoNote
 import kotlinx.coroutines.delay
+import io.github.iufb.reach.BuildConfig
+import io.github.iufb.reach.R
 import kotlinx.coroutines.flow.Flow
 import io.github.iufb.reach.chats.LinkPreview
 import io.github.iufb.reach.chats.toModel
@@ -236,6 +239,21 @@ class ChatViewModel @Inject constructor(
     private val _pickedPhotos = MutableStateFlow<List<PickedPhoto>>(emptyList())
     /** Выбранные в Photo Picker фото: перед отправкой — превью, подпись и редактор. */
     val pickedPhotos: StateFlow<List<PickedPhoto>> = _pickedPhotos.asStateFlow()
+
+    private val _attached = MutableStateFlow<List<ImportedImage>>(emptyList())
+    /**
+     * Картинки в строке ввода (#571): брошены перетаскиванием и уже скопированы в кэш;
+     * уходят альбомом вместе с текстом поля как подписью.
+     */
+    val attached: StateFlow<List<ImportedImage>> = _attached.asStateFlow()
+
+    /** Брошенные фото, которые не прочитать без доступа к галерее: экран спросит разрешение. */
+    private val _dropNeedsAccess = MutableStateFlow<List<Uri>>(emptyList())
+    val dropNeedsAccess: StateFlow<List<Uri>> = _dropNeedsAccess.asStateFlow()
+
+    /** Не вышло прикрепить брошенное фото — текст для тоста (#574): он уходит сам, поле ввода не трогает. */
+    private val _dropNotices = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val dropNotices: SharedFlow<String> = _dropNotices.asSharedFlow()
 
     private val _editingPhoto = MutableStateFlow<Int?>(null)
     /** Какое из выбранных фото открыто в редакторе. */
@@ -966,8 +984,91 @@ class ChatViewModel @Inject constructor(
     /** «Отправить позже»: сообщение уходит в отложенные, в истории его нет. */
     fun sendScheduled(schedule: Schedule) = sendDraft(sendOptions(schedule = schedule))
 
+    /**
+     * Брошенные в поле картинки (#571). Копируем сразу, пока держим права на чужие `content://`;
+     * [done] — скопированы (или не вышло), права можно отпускать. [granted] — выдала ли система
+     * права вместе с перетаскиванием: некоторые оболочки (vivo) их не дают.
+     */
+    fun attachImages(uris: List<Uri>, granted: Boolean, done: () -> Unit) =
+        importAttached(uris, granted, askAccess = true, done)
+
+    private fun importAttached(uris: List<Uri>, granted: Boolean, askAccess: Boolean, done: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                val denied = mutableListOf<Uri>()
+                var failure: Throwable? = null
+                val images = uris.mapNotNull { uri ->
+                    runCatching { importDropped(uri) }
+                        .onFailure {
+                            Log.w(TAG, "import dropped image $uri failed (grant=$granted)", it)
+                            // Без прав от перетаскивания фото из MediaStore читается по доступу к галерее
+                            if (askAccess && it is SecurityException && uri.authority == MediaStore.AUTHORITY) {
+                                denied += uri
+                            } else {
+                                failure = it
+                            }
+                        }
+                        .getOrNull()
+                }
+                if (denied.isNotEmpty()) _dropNeedsAccess.value = denied
+                failure?.let { e ->
+                    val reason = userErrors.text(R.string.chat_drop_read_failed)
+                    // В отладочных сборках — и само исключение: на чужом устройстве logcat не прочитать
+                    _dropNotices.tryEmit(
+                        if (BuildConfig.DEBUG) {
+                            "$reason (grant=$granted, ${uris.first().authority}; ${e.javaClass.simpleName}: ${e.message})"
+                        } else {
+                            reason
+                        },
+                    )
+                }
+                _attached.update { (it + images).take(MAX_ATTACHED) }
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /** Ответ на запрос доступа к фото после неудачного броска: читаем ещё раз или объясняем. */
+    fun onDropAccessResult(granted: Boolean) {
+        val uris = _dropNeedsAccess.value
+        _dropNeedsAccess.value = emptyList()
+        if (uris.isEmpty()) return
+        if (granted) {
+            importAttached(uris, granted = false, askAccess = false) {}
+        } else {
+            _dropNotices.tryEmit(userErrors.text(R.string.chat_drop_needs_access))
+        }
+    }
+
+    /**
+     * Превью скриншота можно тащить раньше, чем система допишет файл: пока он «в процессе»
+     * (MediaStore IS_PENDING), чужим приложениям его не открыть. Поэтому несколько попыток.
+     */
+    private suspend fun importDropped(uri: Uri): ImportedImage {
+        var last: Throwable? = null
+        repeat(DROP_IMPORT_ATTEMPTS) { attempt ->
+            try {
+                return importer.importImage(uri)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                throw e // прав нет — повтор не поможет
+            } catch (e: Exception) {
+                last = e
+                if (attempt < DROP_IMPORT_ATTEMPTS - 1) delay(DROP_IMPORT_RETRY_MS * (attempt + 1))
+            }
+        }
+        throw last ?: java.io.IOException("can't read $uri")
+    }
+
+    fun removeAttached(image: ImportedImage) {
+        _attached.update { it - image }
+    }
+
     private fun sendDraft(options: SendOptions) {
         _editing.value?.let { return saveEdit(it) }
+        _attached.value.takeIf { it.isNotEmpty() }?.let { return sendAttached(it, options) }
         val text = _draft.value.trimmed()
         if (text.isBlank()) return
         val reply = _replyTo.value
@@ -979,6 +1080,24 @@ class ChatViewModel @Inject constructor(
             runCatching { history.sendText(text, reply?.id, withLinkPreview = !noPreview, options = options) }.onFailure {
                 Log.e(TAG, "sendMessage failed", it)
                 _draft.value = text
+                _replyTo.value = reply
+                _sendError.value = userErrors.message(it)
+            }
+        }
+    }
+
+    /** Картинки из строки ввода — альбомом, текст поля — подпись к первой. */
+    private fun sendAttached(images: List<ImportedImage>, options: SendOptions) {
+        val caption = _draft.value.trimmed()
+        val reply = _replyTo.value
+        _attached.value = emptyList()
+        _draft.value = RichText.Empty
+        _replyTo.value = null
+        viewModelScope.launch {
+            runCatching { history.sendPhotos(images, caption, reply?.id, options) }.onFailure {
+                Log.e(TAG, "send attached photos failed", it)
+                _attached.value = images
+                _draft.value = caption
                 _replyTo.value = reply
                 _sendError.value = userErrors.message(it)
             }
@@ -1307,6 +1426,11 @@ class ChatViewModel @Inject constructor(
     private companion object {
         const val TAG = "ChatViewModel"
         const val MAX_EMOJI_EFFECTS = 4
+        /** Альбом в Telegram — до 10 фото. */
+        const val MAX_ATTACHED = 10
+        /** Попытки прочитать брошенную картинку: 200 + 400 + 600 + 800 мс ожидания. */
+        const val DROP_IMPORT_ATTEMPTS = 5
+        const val DROP_IMPORT_RETRY_MS = 200L
         const val EMOJI_EFFECT_TIMEOUT_MS = 6_000L
         const val PINNED_LIMIT = HistoryPrefetch.PINNED_LIMIT
         const val STOP_TIMEOUT_MS = 5_000L

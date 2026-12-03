@@ -194,6 +194,11 @@
     <string name="chat_kind_group">группа</string>
     <string name="chat_kind_channel">канал</string>
     <string name="chat_input_placeholder">Сообщение</string>
+    <string name="chat_input_caption">Добавьте подпись</string>
+    <string name="chat_drop_release">Отпустите, чтобы прикрепить</string>
+    <string name="chat_attachment_remove">Убрать картинку</string>
+    <string name="chat_drop_read_failed">Не удалось прочитать картинку</string>
+    <string name="chat_drop_needs_access">Разрешите доступ ко всем фото, чтобы прикрепить скриншот</string>
     <string name="chat_send">Отправить</string>
     <string name="send_options">Варианты отправки</string>
     <string name="send_silent">Отправить без звука</string>

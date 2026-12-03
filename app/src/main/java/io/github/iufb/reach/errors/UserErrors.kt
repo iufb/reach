@@ -22,6 +22,9 @@ class UserErrors @Inject constructor(@ApplicationContext private val context: Co
         return if (known.arg != null) context.getString(known.text, known.arg) else context.getString(known.text)
     }
 
+    /** Своя строка ошибки, не из TDLib. */
+    fun text(@StringRes id: Int): String = context.getString(id)
+
     private companion object {
         const val TAG = "UserErrors"
     }
