@@ -153,7 +153,7 @@ internal class ComposerState(
     /** Перетаскивание картинки в чат; `null` — не принимаем. */
     val drop: MediaDropState? = null,
     /** Брошенные картинки: скопировать и прикрепить, затем вызвать `done`. */
-    val onAttachImages: (uris: List<android.net.Uri>, done: () -> Unit) -> Unit = { _, done -> done() },
+    val onAttachImages: (uris: List<android.net.Uri>, granted: Boolean, done: () -> Unit) -> Unit = { _, _, done -> done() },
 )
 
 /** Варианты отправки из меню кнопки «отправить». */

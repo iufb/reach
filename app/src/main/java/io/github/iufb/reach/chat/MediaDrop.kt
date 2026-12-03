@@ -103,7 +103,7 @@ internal class MediaDropState(private val pullRange: Float, private val overRang
     /** Насколько капля вытянута к пальцу: 0 — далеко, 1 — палец у поля. */
     val pull: Float get() = if (active) (1f - distance / pullRange).coerceIn(0f, 1f) else 0f
 
-    /** Палец над полем: отпустить — значит прикрепить. */
+    /** Палец совсем рядом с полем — капля дотянулась: отпустить — значит прикрепить. */
     val over: Boolean get() = active && distance <= overRange
 
     internal fun land(flight: DropFlight) {
@@ -125,14 +125,15 @@ internal fun rememberMediaDropState(): MediaDropState {
 
 /**
  * Принимать перетаскиваемые картинки — вешается на весь экран чата: так приходят координаты пальца
- * и вдали от поля, и капля может к нему тянуться. [onDrop] получает картинки и `done`, который
+ * и вдали от поля, и капля может к нему тянуться. [onDrop] получает картинки, выдала ли система
+ * права на их чтение, и `done`, который
  * надо вызвать, когда они скопированы: до тех пор держим права на чтение чужих `content://`.
  */
 @Composable
 internal fun Modifier.mediaDropTarget(
     state: MediaDropState,
     enabled: Boolean,
-    onDrop: (uris: List<Uri>, done: () -> Unit) -> Unit,
+    onDrop: (uris: List<Uri>, granted: Boolean, done: () -> Unit) -> Unit,
 ): Modifier {
     val activity = LocalActivity.current
     val haptics = LocalHapticFeedback.current
@@ -165,7 +166,7 @@ internal fun Modifier.mediaDropTarget(
                 val drag = event.toAndroidDragEvent()
                 val at = Offset(drag.x, drag.y)
                 state.pointer = at
-                // Мимо поля — не берём: система вернёт превью на место
+                // Далеко от поля — не берём: система вернёт превью на место
                 if (!state.over) return false
                 val clip = drag.clipData ?: return false
                 val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
@@ -176,7 +177,7 @@ internal fun Modifier.mediaDropTarget(
                 state.flight = DropFlight(uris.first(), from)
                 state.pending += uris.size
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                currentOnDrop(uris) {
+                currentOnDrop(uris, permissions != null) {
                     state.pending = (state.pending - uris.size).coerceAtLeast(0)
                     permissions?.release()
                 }
@@ -314,7 +315,8 @@ private fun gooEffect(blurPx: Float) = android.graphics.RenderEffect.createColor
 /** Капля начинает тянуться к пальцу с этого расстояния от поля. */
 private val PULL_RANGE = 170.dp
 /** Ближе — палец «над полем». */
-private val OVER_RANGE = 28.dp
+/** Зона приёма: «очень близко к полю», а не точно на нём — сюда капля уже дотянулась. */
+private val OVER_RANGE = 72.dp
 private const val GLOW_ARMED = 0.32f
 private const val GLOW_OVER = 0.55f
 private const val GLOW_MS = 250

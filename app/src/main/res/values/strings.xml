@@ -169,6 +169,7 @@
     <string name="chat_drop_release">Release to attach</string>
     <string name="chat_attachment_remove">Remove image</string>
     <string name="chat_drop_read_failed">Couldn\'t read the image</string>
+    <string name="chat_drop_needs_access">Allow access to all photos to attach the screenshot</string>
     <string name="chat_send">Send</string>
     <string name="send_options">Send options</string>
     <string name="send_silent">Send Without Sound</string>

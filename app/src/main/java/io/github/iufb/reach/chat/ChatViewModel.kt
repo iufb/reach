@@ -24,6 +24,7 @@ import io.github.iufb.reach.chats.RichText
 import io.github.iufb.reach.chats.SpanKind
 import io.github.iufb.reach.chats.toFormattedText
 import android.net.Uri
+import android.provider.MediaStore
 import io.github.iufb.reach.chats.ChatKind
 import io.github.iufb.reach.chats.GroupRef
 import io.github.iufb.reach.presence.PresenceRepository
@@ -245,6 +246,10 @@ class ChatViewModel @Inject constructor(
      * уходят альбомом вместе с текстом поля как подписью.
      */
     val attached: StateFlow<List<ImportedImage>> = _attached.asStateFlow()
+
+    /** Брошенные фото, которые не прочитать без доступа к галерее: экран спросит разрешение. */
+    private val _dropNeedsAccess = MutableStateFlow<List<Uri>>(emptyList())
+    val dropNeedsAccess: StateFlow<List<Uri>> = _dropNeedsAccess.asStateFlow()
 
     private val _editingPhoto = MutableStateFlow<Int?>(null)
     /** Какое из выбранных фото открыто в редакторе. */
@@ -977,29 +982,56 @@ class ChatViewModel @Inject constructor(
 
     /**
      * Брошенные в поле картинки (#571). Копируем сразу, пока держим права на чужие `content://`;
-     * [done] — скопированы (или не вышло), права можно отпускать.
+     * [done] — скопированы (или не вышло), права можно отпускать. [granted] — выдала ли система
+     * права вместе с перетаскиванием: некоторые оболочки (vivo) их не дают.
      */
-    fun attachImages(uris: List<Uri>, done: () -> Unit) {
+    fun attachImages(uris: List<Uri>, granted: Boolean, done: () -> Unit) =
+        importAttached(uris, granted, askAccess = true, done)
+
+    private fun importAttached(uris: List<Uri>, granted: Boolean, askAccess: Boolean, done: () -> Unit) {
         viewModelScope.launch {
             try {
+                val denied = mutableListOf<Uri>()
                 var failure: Throwable? = null
                 val images = uris.mapNotNull { uri ->
                     runCatching { importDropped(uri) }
                         .onFailure {
-                            Log.w(TAG, "import dropped image $uri failed", it)
-                            failure = it
+                            Log.w(TAG, "import dropped image $uri failed (grant=$granted)", it)
+                            // Без прав от перетаскивания фото из MediaStore читается по доступу к галерее
+                            if (askAccess && it is SecurityException && uri.authority == MediaStore.AUTHORITY) {
+                                denied += uri
+                            } else {
+                                failure = it
+                            }
                         }
                         .getOrNull()
                 }
+                if (denied.isNotEmpty()) _dropNeedsAccess.value = denied
                 failure?.let { e ->
                     val reason = userErrors.text(R.string.chat_drop_read_failed)
                     // В отладочных сборках — и само исключение: на чужом устройстве logcat не прочитать
-                    _sendError.value = if (BuildConfig.DEBUG) "$reason (${e.javaClass.simpleName}: ${e.message})" else reason
+                    _sendError.value = if (BuildConfig.DEBUG) {
+                        "$reason (grant=$granted, ${uris.first().authority}; ${e.javaClass.simpleName}: ${e.message})"
+                    } else {
+                        reason
+                    }
                 }
                 _attached.update { (it + images).take(MAX_ATTACHED) }
             } finally {
                 done()
             }
+        }
+    }
+
+    /** Ответ на запрос доступа к фото после неудачного броска: читаем ещё раз или объясняем. */
+    fun onDropAccessResult(granted: Boolean) {
+        val uris = _dropNeedsAccess.value
+        _dropNeedsAccess.value = emptyList()
+        if (uris.isEmpty()) return
+        if (granted) {
+            importAttached(uris, granted = false, askAccess = false) {}
+        } else {
+            _sendError.value = userErrors.text(R.string.chat_drop_needs_access)
         }
     }
 
@@ -1014,6 +1046,8 @@ class ChatViewModel @Inject constructor(
                 return importer.importImage(uri)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: SecurityException) {
+                throw e // прав нет — повтор не поможет
             } catch (e: Exception) {
                 last = e
                 if (attempt < DROP_IMPORT_ATTEMPTS - 1) delay(DROP_IMPORT_RETRY_MS * (attempt + 1))

@@ -110,7 +110,7 @@ private enum class PhotoAccess { Full, Partial, None }
  * Разрешения для сетки фото: Android 14+ — все фото или только выбранные, Android 13 —
  * READ_MEDIA_IMAGES, Android 12 — READ_EXTERNAL_STORAGE (в манифесте до maxSdkVersion 32).
  */
-private val photoPermissions: Array<String> = when {
+internal val photoPermissions: Array<String> = when {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
         arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)

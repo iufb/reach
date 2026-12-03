@@ -256,6 +256,12 @@ fun ChatScreen(
     val pickedPhotos by viewModel.pickedPhotos.collectAsStateWithLifecycle()
     val attached by viewModel.attached.collectAsStateWithLifecycle()
     val mediaDrop = rememberMediaDropState()
+    // vivo не выдаёт права на брошенный скриншот — читаем его по доступу к галерее
+    val dropNeedsAccess by viewModel.dropNeedsAccess.collectAsStateWithLifecycle()
+    val dropAccessRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        viewModel.onDropAccessResult(result[photoPermissions.first()] == true)
+    }
+    LaunchedEffect(dropNeedsAccess) { if (dropNeedsAccess.isNotEmpty()) dropAccessRequest.launch(photoPermissions) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_PHOTOS)) {
         viewModel.onPhotosPicked(it)
     }
