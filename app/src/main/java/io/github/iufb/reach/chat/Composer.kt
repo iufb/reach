@@ -60,6 +60,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -281,9 +282,17 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
     val barTarget = voice != null && (voice.state !is RecorderState.Idle || recordingUi.cancelling)
     val barReveal = remember { Animatable(0f) }
     LaunchedEffect(barTarget) {
-        barReveal.animateTo(if (barTarget) 1f else 0f, tween(if (barTarget) BAR_IN_MS else BAR_OUT_MS, easing = BAR_EASING))
+        val target = if (barTarget) 1f else 0f
+        // Animatable гоняет и пустую анимацию 0 → 0 всю её длительность. При входе поля в композицию
+        // (открытие чата) она держала бы barShown: стекло уходило к однострочной пилюле записи, и
+        // многострочный черновик вываливался из поля
+        if (barReveal.value != target) {
+            barReveal.animateTo(target, tween(if (barTarget) BAR_IN_MS else BAR_OUT_MS, easing = BAR_EASING))
+        }
     }
-    val barShown = barTarget || barReveal.isRunning || barReveal.targetValue > 0f
+    // Пилюля видна, пока хоть немного раскрыта; derivedStateOf — без перекомпоновки на каждом кадре
+    val barOpen by remember { derivedStateOf { barReveal.value > 0f } }
+    val barShown = barTarget || barOpen
     val hasAttach = state.editing == null && state.onAttach != null
 
     // Telegram iOS: под полем нет панели — стеклянные кнопки и поле-пилюля плавают над лентой.
