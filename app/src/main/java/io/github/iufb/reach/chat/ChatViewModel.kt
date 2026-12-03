@@ -1181,6 +1181,8 @@ class ChatViewModel @Inject constructor(
 
     fun cancelEdit() {
         if (_editing.value == null) return
+        // Незаконченная Правка относилась к тексту сообщения — к отложенному черновику её не применять
+        ai.cancelEdit()
         _editing.value = null
         _draft.value = stashedDraft
         _replyTo.value = stashedReply

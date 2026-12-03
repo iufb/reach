@@ -454,8 +454,8 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     },
                                 )
                                 Row(Modifier.padding(end = 4.dp, bottom = (PillHeight - FIELD_ICON) / 2)) {
-                                    // ✦ Правки — с третьего слова, не при редактировании своего сообщения (E1)
-                                    if (edit != null && state.editing == null && wordCount(field.text) >= DraftEdit.MIN_WORDS) {
+                                    // ✦ Правки — с третьего слова (E1); и при редактировании своего сообщения
+                                    if (edit != null && wordCount(field.text) >= DraftEdit.MIN_WORDS) {
                                         EditButton { editMenu = true }
                                     }
                                     state.silent?.let { silent -> SilentToggle(silent, state.onToggleSilent) }
