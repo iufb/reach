@@ -1,7 +1,7 @@
 package io.github.iufb.reach.calls
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import android.Manifest
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.draw.rotate
@@ -91,10 +91,11 @@ fun CallScreen(onBack: () -> Unit, viewModel: CallViewModel = hiltViewModel()) {
     val name = user?.fullName.orEmpty()
     var emojiInfo by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val toasts = LocalToasts.current
     // Ответ на входящий: без микрофона tgcalls не запустить — сначала разрешение (#410); на видеозвонок — и камера
     val acceptPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (context.granted(Manifest.permission.RECORD_AUDIO)) viewModel.accept()
-        else Toast.makeText(context, R.string.call_mic_permission, Toast.LENGTH_SHORT).show()
+        else toasts.show(context.getString(R.string.call_mic_permission), R.drawable.ic_mic)
     }
     val onAccept = {
         val needed = listOfNotNull(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA.takeIf { current.isVideo })
@@ -103,7 +104,7 @@ fun CallScreen(onBack: () -> Unit, viewModel: CallViewModel = hiltViewModel()) {
     }
     // Камера посреди звонка (#411)
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) viewModel.toggleVideo() else Toast.makeText(context, R.string.call_camera_permission, Toast.LENGTH_SHORT).show()
+        if (granted) viewModel.toggleVideo() else toasts.show(context.getString(R.string.call_camera_permission), R.drawable.ic_camera)
     }
     val onVideo = {
         if (current.videoOn || context.granted(Manifest.permission.CAMERA)) viewModel.toggleVideo()

@@ -13,6 +13,11 @@ import androidx.core.content.edit
 import io.github.iufb.reach.chat.ProvideSpoilerClock
 import io.github.iufb.reach.media.EarpieceRouting
 import io.github.iufb.reach.ui.components.IosAlert
+import io.github.iufb.reach.ui.components.LocalToasts
+import io.github.iufb.reach.ui.components.ToastHost
+import io.github.iufb.reach.ui.components.Toasts
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import io.github.iufb.reach.ui.components.SheetAction
 import android.os.Bundle
 import android.os.SystemClock
@@ -128,6 +133,10 @@ class MainActivity : ComponentActivity() {
                 ReachTheme(textFont = interfaceFonts.text, fonts = deviceFonts) {
                     // Одни часы «пыли» спойлеров на всё приложение (#526)
                     ProvideSpoilerClock {
+                    // Общие тосты поверх любого экрана (#574)
+                    val toasts = remember { Toasts() }
+                    CompositionLocalProvider(LocalToasts provides toasts) {
+                    Box(Modifier.fillMaxSize()) {
                     if (hasApiCredentials()) {
                         val openChatId by openChatRequest.collectAsStateWithLifecycle()
                         val openLink by openLinkRequest.collectAsStateWithLifecycle()
@@ -142,6 +151,9 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         MissingCredentialsScreen()
+                    }
+                    ToastHost(toasts, Modifier.align(Alignment.TopCenter))
+                    }
                     }
                     }
                 }

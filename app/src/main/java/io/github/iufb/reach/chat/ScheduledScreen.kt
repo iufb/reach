@@ -1,5 +1,6 @@
 package io.github.iufb.reach.chat
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,11 +49,11 @@ fun ScheduledScreen(onBack: () -> Unit, viewModel: ScheduledViewModel = hiltView
     var acting by remember { mutableStateOf<ScheduledMessage?>(null) }
     var rescheduling by remember { mutableStateOf<ScheduledMessage?>(null) }
     var editing by remember { mutableStateOf<ScheduledMessage?>(null) }
-    val snackbar = remember { SnackbarHostState() }
+    val toasts = LocalToasts.current
     LaunchedEffect(error) {
         error?.let {
             viewModel.dismissError()
-            snackbar.showSnackbar(it)
+            toasts.show(it)
         }
     }
     val colors = ReachTheme.colors
@@ -61,7 +61,6 @@ fun ScheduledScreen(onBack: () -> Unit, viewModel: ScheduledViewModel = hiltView
     ListScreen(
         title = stringResource(R.string.scheduled_title),
         onBack = onBack,
-        snackbar = snackbar,
         loading = list == null,
         skeleton = {
             items(SKELETON_CARDS, contentType = { "skeleton" }) { index ->

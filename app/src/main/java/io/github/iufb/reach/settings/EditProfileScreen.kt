@@ -1,5 +1,6 @@
 package io.github.iufb.reach.settings
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,8 +55,8 @@ fun EditProfileScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltVie
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val bioMax by viewModel.bioMax.collectAsStateWithLifecycle()
     val usernameStatus by viewModel.usernameStatus.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
+    val toasts = LocalToasts.current
+    LaunchedEffect(viewModel) { viewModel.errors.collect { toasts.show(it) } }
     val me = profile
     // Поля повторяют профиль, пока их не трогали: «о себе» приходит отдельным запросом позже имени
     var first by rememberSaveable { mutableStateOf("") }
@@ -91,7 +91,6 @@ fun EditProfileScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltVie
     ListScreen(
         title = stringResource(R.string.edit_profile_title),
         onBack = onBack,
-        snackbar = snackbar,
         loading = me == null,
         actions = {
             PillTextButton(

@@ -1,5 +1,6 @@
 package io.github.iufb.reach.profile
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import io.github.iufb.reach.calls.rememberStartCall
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -32,8 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -129,10 +128,10 @@ fun ProfileScreen(
     LaunchedEffect(viewModel) { viewModel.left.collect { leftCallback() } }
     val open by rememberUpdatedState(onOpenChat)
     LaunchedEffect(viewModel) { viewModel.openChat.collect { open(it) } }
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) { viewModel.error.collect { snackbar.showSnackbar(it) } }
+    val toasts = LocalToasts.current
+    LaunchedEffect(viewModel) { viewModel.error.collect { toasts.show(it) } }
     val context = LocalContext.current
-    LaunchedEffect(gallery) { gallery.openFile.collect { openFile(context, it) } }
+    LaunchedEffect(gallery) { gallery.openFile.collect { openFile(context, it, toasts) } }
 
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     // Звонок: сначала микрофон, потом экран звонка (#409)
@@ -282,7 +281,6 @@ fun ProfileScreen(
                 titleAlpha = { titleAlpha },
                 scrimAlpha = { titleAlpha },
             )
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }
 }

@@ -1,6 +1,8 @@
 package io.github.iufb.reach.stickers
 
-import android.widget.Toast
+import androidx.compose.ui.zIndex
+import io.github.iufb.reach.ui.components.ToastHost
+import io.github.iufb.reach.ui.components.Toasts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideInVertically
@@ -148,9 +150,10 @@ fun StickerSetSheet(setId: Long, onDismiss: () -> Unit, onSend: ((StickerInfo) -
     LaunchedEffect(setId) { viewModel.load(setId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    // Диалог — отдельное окно, общий тост остался бы под ним: свой, внутри диалога (#574)
+    val toasts = remember { Toasts() }
     LaunchedEffect(viewModel) {
-        viewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        viewModel.errors.collect { toasts.show(it) }
     }
 
     val colors = ReachTheme.colors
@@ -173,6 +176,7 @@ fun StickerSetSheet(setId: Long, onDismiss: () -> Unit, onSend: ((StickerInfo) -
             Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { close() },
             contentAlignment = Alignment.BottomCenter,
         ) {
+            ToastHost(toasts, Modifier.align(Alignment.TopCenter).zIndex(1f))
             val maxSheetHeight = maxHeight * SHEET_MAX_FRACTION
             AnimatedVisibility(shown, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 Column(

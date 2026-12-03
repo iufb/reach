@@ -1,5 +1,6 @@
 package io.github.iufb.reach.blocked
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -173,8 +173,8 @@ class BlockedViewModel @Inject constructor(
 fun BlockedScreen(onBack: () -> Unit, viewModel: BlockedViewModel = hiltViewModel()) {
     val blocked by viewModel.blocked.collectAsStateWithLifecycle()
     val candidates by viewModel.candidates.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
+    val toasts = LocalToasts.current
+    LaunchedEffect(viewModel) { viewModel.errors.collect { toasts.show(it) } }
     var picking by rememberSaveable { mutableStateOf(false) }
     var unblocking by remember { mutableStateOf<User?>(null) }
     val colors = ReachTheme.colors
@@ -182,7 +182,6 @@ fun BlockedScreen(onBack: () -> Unit, viewModel: BlockedViewModel = hiltViewMode
     ListScreen(
         title = stringResource(R.string.blocked_title),
         onBack = onBack,
-        snackbar = snackbar,
         loading = list == null,
         actions = { PillIconButton(painterResource(R.drawable.ic_add), stringResource(R.string.block_pick), onClick = { picking = true }) },
     ) {

@@ -24,8 +24,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -49,7 +47,6 @@ fun ListScreen(
     modifier: Modifier = Modifier,
     background: Color = ReachTheme.colors.groupedBackground,
     actions: @Composable RowScope.() -> Unit = {},
-    snackbar: SnackbarHostState? = null,
     loading: Boolean = false,
     state: LazyListState = rememberLazyListState(),
     /** Тап по заголовку (профиль чата). */
@@ -74,7 +71,6 @@ fun ListScreen(
                 LazyColumn(Modifier.fillMaxSize().glassSource().imePadding(), state = state, contentPadding = padding, content = content)
             }
             ReachTopBar(title = title, navigation = { BackPill(onBack) }, actions = actions, background = background, onTitleClick = onTitleClick)
-            snackbar?.let { SnackbarHost(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
         }
     }
 }

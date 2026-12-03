@@ -1,5 +1,6 @@
 package io.github.iufb.reach.chats
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import android.content.res.Configuration
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -34,8 +35,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -123,15 +122,14 @@ fun ChatsScreen(
     val archive by viewModel.archive.collectAsStateWithLifecycle()
     val list by viewModel.list.collectAsStateWithLifecycle()
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
+    val toasts = LocalToasts.current
+    LaunchedEffect(viewModel) { viewModel.errors.collect { toasts.show(it) } }
     val openChat by rememberUpdatedState(onChatClick)
     LaunchedEffect(viewModel) { viewModel.openChat.collect { openChat(it) } }
     ChatsContent(
         list, chats, allLoaded, loggingOut, openForumAware, viewModel::loadMore, viewModel::logOut, activities,
         online = online,
         onChatLongClick = viewModel::openMenu,
-        snackbar = snackbar,
         archive = archive,
         onOpenArchive = onOpenArchive,
         onBack = onBack,
@@ -165,7 +163,6 @@ private fun ChatsContent(
     /** Собеседники «в сети»: зелёная точка на аватаре. */
     online: Set<Long> = emptySet(),
     onChatLongClick: (Long) -> Unit = {},
-    snackbar: SnackbarHostState = remember { SnackbarHostState() },
     archive: ArchiveSummary? = null,
     onOpenArchive: () -> Unit = {},
     onBack: () -> Unit = {},
@@ -209,7 +206,6 @@ private fun ChatsContent(
             if (!isArchive) {
                 MainTabBar(MainTab.Chats, onSelect = onSelectTab, modifier = Modifier.align(Alignment.BottomCenter))
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset))
         }
     }
     if (confirmLogOut) {

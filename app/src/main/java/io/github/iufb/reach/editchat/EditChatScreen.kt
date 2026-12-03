@@ -1,5 +1,6 @@
 package io.github.iufb.reach.editchat
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,9 +45,9 @@ import io.github.iufb.reach.ui.theme.ReachTheme
 @Composable
 fun EditChatScreen(onBack: () -> Unit, viewModel: EditChatViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val toasts = LocalToasts.current
     val back by rememberUpdatedState(onBack)
-    LaunchedEffect(viewModel) { viewModel.events.collect { if (it == null) back() else snackbar.showSnackbar(it) } }
+    LaunchedEffect(viewModel) { viewModel.events.collect { if (it == null) back() else toasts.show(it) } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(viewModel::setPhoto) }
     val pickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     val colors = ReachTheme.colors
@@ -61,7 +61,6 @@ fun EditChatScreen(onBack: () -> Unit, viewModel: EditChatViewModel = hiltViewMo
     ListScreen(
         title = stringResource(R.string.profile_edit),
         onBack = onBack,
-        snackbar = snackbar,
         loading = !state.loaded,
         actions = {
             PillTextButton(
