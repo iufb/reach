@@ -466,7 +466,8 @@ private fun ZoomableImage(photo: PhotoInfo, onDismiss: () -> Unit, onTap: () -> 
                         val multiTouch = event.changes.count { it.pressed } > 1
                         if (multiTouch || scale > 1f) {
                             scale = (scale * zoom).coerceIn(1f, MAX_SCALE)
-                            offset = if (scale == 1f) Offset.Zero else offset + pan
+                            val viewport = Size(size.width.toFloat(), size.height.toFloat())
+                            offset = if (scale == 1f) Offset.Zero else clampPan(offset + pan, scale, fitInside(photo.width, photo.height, viewport), viewport)
                             event.changes.forEach { it.consume() }
                         } else {
                             total += pan
@@ -502,6 +503,26 @@ private fun ZoomableImage(photo: PhotoInfo, onDismiss: () -> Unit, onTap: () -> 
         if (state is AsyncImagePainter.State.Error) Text(stringResource(R.string.photo_load_error), color = VIEWER_CONTENT)
     }
 }
+
+/** Фото [width]×[height], вписанное в [viewport] (`ContentScale.Fit`); размер неизвестен — весь экран. */
+internal fun fitInside(width: Int, height: Int, viewport: Size): Size {
+    if (width <= 0 || height <= 0) return viewport
+    val ratio = width.toFloat() / height
+    return if (ratio > viewport.width / viewport.height) Size(viewport.width, viewport.width / ratio) else Size(viewport.height * ratio, viewport.height)
+}
+
+/**
+ * Сдвиг увеличенного фото (#576): край не заходит внутрь экрана. По оси, где фото в [scale] раз
+ * всё ещё уже экрана, — по центру.
+ */
+internal fun clampPan(offset: Offset, scale: Float, content: Size, viewport: Size): Offset {
+    val maxX = ((content.width * scale - viewport.width) / 2f).coerceAtLeast(0f)
+    val maxY = ((content.height * scale - viewport.height) / 2f).coerceAtLeast(0f)
+    return Offset(offset.x.within(maxX), offset.y.within(maxY))
+}
+
+/** В пределах ±[limit]; без запаса — ровно 0 (не −0: так сравнения не путаются). */
+private fun Float.within(limit: Float): Float = if (limit == 0f) 0f else coerceIn(-limit, limit)
 
 private val VIEWER_BACKGROUND = Color.Black
 internal val VIEWER_CONTENT = Color.White
