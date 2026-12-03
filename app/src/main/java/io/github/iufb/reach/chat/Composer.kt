@@ -1,5 +1,15 @@
 package io.github.iufb.reach.chat
 
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import coil3.compose.AsyncImage
+import io.github.iufb.reach.files.ImportedImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onPlaced
 import androidx.annotation.StringRes
@@ -137,6 +147,13 @@ internal class ComposerState(
     /** Колокольчик «без звука по умолчанию» (каналы); `null` — не показываем. */
     val silent: Boolean? = null,
     val onToggleSilent: () -> Unit = {},
+    /** Картинки, брошенные в строку ввода (#571): уходят с текстом как подписью. */
+    val attachments: List<ImportedImage> = emptyList(),
+    val onRemoveAttachment: (ImportedImage) -> Unit = {},
+    /** Перетаскивание картинки в чат; `null` — не принимаем. */
+    val drop: MediaDropState? = null,
+    /** Брошенные картинки: скопировать и прикрепить, затем вызвать `done`. */
+    val onAttachImages: (uris: List<android.net.Uri>, done: () -> Unit) -> Unit = { _, done -> done() },
 )
 
 /** Варианты отправки из меню кнопки «отправить». */
@@ -271,7 +288,16 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
     LaunchedEffect(mentionQuery) { state.onMentionQuery(mentionQuery) }
     val richColors = richTextColors()
     val transformation = remember(state.draft, richColors) { RichVisualTransformation(state.draft, richColors) }
-    val canSend = state.draft.text.isNotBlank()
+    val canSend = state.draft.text.isNotBlank() || state.attachments.isNotEmpty()
+    val drop = state.drop
+    // Волна по полю из точки, куда приземлилась брошенная картинка (#571)
+    val ripple = remember { Animatable(1f) }
+    LaunchedEffect(drop?.landings) {
+        if ((drop?.landings ?: 0) == 0) return@LaunchedEffect
+        ripple.snapTo(0f)
+        ripple.animateTo(1f, tween(RIPPLE_MS, easing = EaseOutCubic))
+    }
+    var fieldOrigin by remember { mutableStateOf(Offset.Zero) }
     val voice = state.voice?.takeIf { state.editing == null }
     // Микрофон вместо «отправить», пока поле пустое; во время записи и предпрослушивания кнопка
     // записи сама становится «отправить» (большой круг сжимается до обычной кнопки)
@@ -339,7 +365,20 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                 .weight(1f)
                                 .padding(end = 6.dp)
                                 // Пока видна пилюля записи, стекло — только у неё: два слоя дали бы плотнее
-                                .then(if (barShown) Modifier else Modifier.glass(RoundedCornerShape(FIELD_CORNER))),
+                                .then(if (barShown) Modifier else Modifier.glass(RoundedCornerShape(FIELD_CORNER)))
+                                .onGloballyPositioned {
+                                    fieldOrigin = it.positionInRoot()
+                                    drop?.field = it.boundsInRoot()
+                                }
+                                .drawBehind {
+                                    val t = ripple.value
+                                    if (t >= 1f || drop == null) return@drawBehind
+                                    drawCircle(
+                                        colors.accent.copy(alpha = RIPPLE_ALPHA * (1f - t)),
+                                        radius = RIPPLE_START.toPx() + size.width * t,
+                                        center = Offset(drop.landingX - fieldOrigin.x, size.height - PillHeight.toPx() / 2),
+                                    )
+                                },
                         ) {
                             when {
                                 state.editing != null -> EditBar(state.editing, state.onCancelEdit)
@@ -354,6 +393,11 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     .graphicsLayer { alpha = (1f - barReveal.value / FIELD_CONTENT_SPAN).coerceIn(0f, 1f) },
                                 verticalAlignment = Alignment.Bottom,
                             ) {
+                                val pending = drop?.pending ?: 0
+                                val hasThumbs = state.attachments.isNotEmpty() || pending > 0
+                                if (hasThumbs && drop != null) {
+                                    AttachedThumbs(state.attachments, pending, drop, state.onRemoveAttachment)
+                                }
                                 BasicTextField(
                                     value = field,
                                     onValueChange = {
@@ -367,7 +411,7 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     modifier = Modifier
                                         .weight(1f)
                                         .focusRequester(focusRequester)
-                                        .padding(start = 16.dp, end = 4.dp, top = FIELD_TEXT_PADDING, bottom = FIELD_TEXT_PADDING)
+                                        .padding(start = if (hasThumbs) 8.dp else 16.dp, end = 4.dp, top = FIELD_TEXT_PADDING, bottom = FIELD_TEXT_PADDING)
                                         .onPlaced { editFlight?.field = it },
                                     // Пока текст летит из пузыря (#496), свой текст поля спрятан
                                     textStyle = MaterialTheme.typography.bodyLarge.copy(
@@ -382,7 +426,13 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                         Box {
                                             if (field.text.isEmpty()) {
                                                 Text(
-                                                    stringResource(R.string.chat_input_placeholder),
+                                                    stringResource(
+                                                        when {
+                                                            drop?.over == true -> R.string.chat_drop_release
+                                                            hasThumbs -> R.string.chat_input_caption
+                                                            else -> R.string.chat_input_placeholder
+                                                        },
+                                                    ),
                                                     style = MaterialTheme.typography.bodyLarge,
                                                     color = colors.tertiaryLabel,
                                                 )
@@ -790,3 +840,63 @@ private class RichVisualTransformation(private val rich: RichText, private val c
 
     override fun hashCode(): Int = rich.hashCode() * 31 + colors.hashCode()
 }
+
+/**
+ * Миниатюры брошенных картинок в начале строки ввода (#571); тап — убрать. Под картинки, которые
+ * ещё копируются, держится ячейка — в последнюю приземляется летящая копия ([MediaDropFlight]).
+ */
+@Composable
+private fun AttachedThumbs(
+    images: List<ImportedImage>,
+    pending: Int,
+    drop: MediaDropState,
+    onRemove: (ImportedImage) -> Unit,
+) {
+    val colors = ReachTheme.colors
+    val shape = RoundedCornerShape(THUMB_CORNER)
+    val removeLabel = stringResource(R.string.chat_attachment_remove)
+    Row(
+        Modifier.padding(start = 10.dp, bottom = (PillHeight - THUMB_HEIGHT) / 2),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        images.forEachIndexed { i, image ->
+            val last = pending == 0 && i == images.lastIndex
+            // Появляется с лёгкой пружиной, когда на её место приземлилась копия
+            val pop = remember(image) { Animatable(if (drop.flight != null) THUMB_POP_FROM else 1f) }
+            val landed = drop.flight == null
+            LaunchedEffect(image, landed) { if (landed) pop.animateTo(1f, ReachMotion.fastSpatial()) }
+            AsyncImage(
+                model = java.io.File(image.path),
+                contentDescription = removeLabel,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(THUMB_WIDTH, THUMB_HEIGHT)
+                    .then(if (last) Modifier.onGloballyPositioned { drop.slot = it.boundsInRoot() } else Modifier)
+                    .graphicsLayer {
+                        // Пока копия летит в эту ячейку, сама миниатюра не видна
+                        alpha = if (last && !landed) 0f else 1f
+                        scaleX = pop.value
+                        scaleY = pop.value
+                    }
+                    .clip(shape)
+                    .clickable(role = Role.Button) { onRemove(image) },
+            )
+        }
+        repeat(pending) { i ->
+            Box(
+                Modifier
+                    .size(THUMB_WIDTH, THUMB_HEIGHT)
+                    .then(if (i == pending - 1) Modifier.onGloballyPositioned { drop.slot = it.boundsInRoot() } else Modifier)
+                    .graphicsLayer { alpha = if (drop.flight == null) 1f else 0f }
+                    .clip(shape)
+                    .background(colors.accent.copy(alpha = PENDING_ALPHA)),
+            )
+        }
+    }
+}
+
+private const val RIPPLE_MS = 600
+private const val RIPPLE_ALPHA = 0.3f
+private val RIPPLE_START = 10.dp
+private const val THUMB_POP_FROM = 0.7f
+private const val PENDING_ALPHA = 0.18f

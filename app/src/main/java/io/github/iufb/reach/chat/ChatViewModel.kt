@@ -237,6 +237,13 @@ class ChatViewModel @Inject constructor(
     /** Выбранные в Photo Picker фото: перед отправкой — превью, подпись и редактор. */
     val pickedPhotos: StateFlow<List<PickedPhoto>> = _pickedPhotos.asStateFlow()
 
+    private val _attached = MutableStateFlow<List<ImportedImage>>(emptyList())
+    /**
+     * Картинки в строке ввода (#571): брошены перетаскиванием и уже скопированы в кэш;
+     * уходят альбомом вместе с текстом поля как подписью.
+     */
+    val attached: StateFlow<List<ImportedImage>> = _attached.asStateFlow()
+
     private val _editingPhoto = MutableStateFlow<Int?>(null)
     /** Какое из выбранных фото открыто в редакторе. */
     val editingPhoto: StateFlow<Int?> = _editingPhoto.asStateFlow()
@@ -966,8 +973,33 @@ class ChatViewModel @Inject constructor(
     /** «Отправить позже»: сообщение уходит в отложенные, в истории его нет. */
     fun sendScheduled(schedule: Schedule) = sendDraft(sendOptions(schedule = schedule))
 
+    /**
+     * Брошенные в поле картинки (#571). Копируем сразу, пока держим права на чужие `content://`;
+     * [done] — скопированы (или не вышло), права можно отпускать.
+     */
+    fun attachImages(uris: List<Uri>, done: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                val images = uris.mapNotNull { uri ->
+                    runCatching { importer.importImage(uri) }
+                        .onFailure { Log.w(TAG, "import dropped image failed", it) }
+                        .getOrNull()
+                }
+                if (images.size < uris.size) _sendError.value = userErrors.message(java.io.IOException("import failed"))
+                _attached.update { (it + images).take(MAX_ATTACHED) }
+            } finally {
+                done()
+            }
+        }
+    }
+
+    fun removeAttached(image: ImportedImage) {
+        _attached.update { it - image }
+    }
+
     private fun sendDraft(options: SendOptions) {
         _editing.value?.let { return saveEdit(it) }
+        _attached.value.takeIf { it.isNotEmpty() }?.let { return sendAttached(it, options) }
         val text = _draft.value.trimmed()
         if (text.isBlank()) return
         val reply = _replyTo.value
@@ -979,6 +1011,24 @@ class ChatViewModel @Inject constructor(
             runCatching { history.sendText(text, reply?.id, withLinkPreview = !noPreview, options = options) }.onFailure {
                 Log.e(TAG, "sendMessage failed", it)
                 _draft.value = text
+                _replyTo.value = reply
+                _sendError.value = userErrors.message(it)
+            }
+        }
+    }
+
+    /** Картинки из строки ввода — альбомом, текст поля — подпись к первой. */
+    private fun sendAttached(images: List<ImportedImage>, options: SendOptions) {
+        val caption = _draft.value.trimmed()
+        val reply = _replyTo.value
+        _attached.value = emptyList()
+        _draft.value = RichText.Empty
+        _replyTo.value = null
+        viewModelScope.launch {
+            runCatching { history.sendPhotos(images, caption, reply?.id, options) }.onFailure {
+                Log.e(TAG, "send attached photos failed", it)
+                _attached.value = images
+                _draft.value = caption
                 _replyTo.value = reply
                 _sendError.value = userErrors.message(it)
             }
@@ -1307,6 +1357,8 @@ class ChatViewModel @Inject constructor(
     private companion object {
         const val TAG = "ChatViewModel"
         const val MAX_EMOJI_EFFECTS = 4
+        /** Альбом в Telegram — до 10 фото. */
+        const val MAX_ATTACHED = 10
         const val EMOJI_EFFECT_TIMEOUT_MS = 6_000L
         const val PINNED_LIMIT = HistoryPrefetch.PINNED_LIMIT
         const val STOP_TIMEOUT_MS = 5_000L

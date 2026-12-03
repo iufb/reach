@@ -165,6 +165,9 @@
     <string name="chat_kind_group">group</string>
     <string name="chat_kind_channel">channel</string>
     <string name="chat_input_placeholder">Message</string>
+    <string name="chat_input_caption">Add a caption</string>
+    <string name="chat_drop_release">Release to attach</string>
+    <string name="chat_attachment_remove">Remove image</string>
     <string name="chat_send">Send</string>
     <string name="send_options">Send options</string>
     <string name="send_silent">Send Without Sound</string>
