@@ -51,8 +51,21 @@ class DraftEdit @Inject constructor(private val ai: OnDeviceAi) {
     fun run(action: EditAction, draft: String): Flow<String> = ai.generate(action.prompt(draft))
 
     companion object {
-        /** С какого числа слов показываем ✦ в поле ввода. */
-        const val MIN_WORDS = 3
+        /** С какого числа букв показываем ✦ в поле ввода (#582). */
+        const val MIN_LETTERS = 8
+
+        private val LINK = Regex("""(?i)(?:https?://|www\.)\S+|\S+\.(?:com|ru|org|net|io|me|app|dev|kz|ua|by)(?:/\S*)?""")
+        private val COMMAND = Regex("""^/\w+(?:@\w+)?$""")
+
+        /**
+         * Есть ли в черновике что править (#582): буквы, а не слова — «приветкакдела» тоже текст, а эмодзи,
+         * ссылки и команды бота (`/start`) не в счёт.
+         */
+        fun editable(text: String): Boolean {
+            val t = text.trim()
+            if (COMMAND.matches(t)) return false
+            return LINK.replace(t, " ").count { it.isLetter() } >= MIN_LETTERS
+        }
 
         /**
          * Ответ модели без обёртки: кавычки вокруг и вводная строка вида «Вот исправленный текст:», если

@@ -205,6 +205,14 @@
     <string name="ai_edit_rewrite">Переписать…</string>
     <string name="ai_edit_shorter">Короче</string>
     <string name="ai_edit_title">Правка</string>
+    <string name="ai_edit_custom">Свой запрос…</string>
+    <string name="ai_edit_custom_title">Свой запрос</string>
+    <string name="ai_edit_custom_placeholder">Например: с юмором</string>
+    <string name="ai_edit_custom_footer">Модель перепишет сообщение так, как вы попросите. Лучше всего работают короткие просьбы.</string>
+    <string name="ai_edit_save_request">Сохранить</string>
+    <string name="ai_settings_requests">Сохранённые запросы</string>
+    <string name="ai_settings_requests_footer">Показываются в меню ✦. Нажмите на запрос, чтобы удалить.</string>
+    <string name="ai_request_delete">Удалить запрос</string>
     <string name="ai_edit_undo">Вернуть</string>
     <string name="ai_failed">Не получилось, попробуйте ещё раз.</string>
     <string name="ai_model_nano">Gemini Nano</string>

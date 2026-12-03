@@ -354,6 +354,7 @@ fun ChatScreen(
     val canAiEdit by chatAi.canEdit.collectAsStateWithLifecycle()
     val editProposal by chatAi.proposal.collectAsStateWithLifecycle()
     val editUndo by chatAi.undo.collectAsStateWithLifecycle()
+    val editRequests by chatAi.editRequests.collectAsStateWithLifecycle()
     // После Правки — тост с «Вернуть» (общий тост, #574)
     LaunchedEffect(editUndo) {
         if (editUndo != null) {
@@ -478,6 +479,8 @@ fun ChatScreen(
                             onApply = chatAi::applyEdit,
                             onCancel = chatAi::cancelEdit,
                             onRetry = chatAi::retryEdit,
+                            requests = editRequests,
+                            onSaveRequest = chatAi::saveEditRequest,
                         )
                     } else {
                         null

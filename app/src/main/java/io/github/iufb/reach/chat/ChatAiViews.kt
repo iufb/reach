@@ -1,6 +1,9 @@
 package io.github.iufb.reach.chat
 
-import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.iufb.reach.ai.normalizeRequest
+import io.github.iufb.reach.ui.components.TextInputSheet
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -123,23 +126,44 @@ internal class ComposerEdit(
     val onApply: () -> Unit,
     val onCancel: () -> Unit,
     val onRetry: () -> Unit,
+    /** Сохранённые свои запросы (#581) — в меню под готовыми. */
+    val requests: List<String> = emptyList(),
+    val onSaveRequest: (String) -> Unit = {},
 )
 
-@StringRes
-internal fun EditAction.label(): Int = when (this) {
-    EditAction.Fix -> R.string.ai_edit_fix
-    EditAction.Friendlier -> R.string.ai_edit_friendlier
-    EditAction.Formal -> R.string.ai_edit_formal
-    EditAction.Shorter -> R.string.ai_edit_shorter
+/** Название действия: в меню и в шапке предпросмотра; свой запрос — его текстом. */
+@Composable
+internal fun EditAction.title(): String = when (this) {
+    EditAction.Fix -> stringResource(R.string.ai_edit_fix)
+    EditAction.Friendlier -> stringResource(R.string.ai_edit_friendlier)
+    EditAction.Formal -> stringResource(R.string.ai_edit_formal)
+    EditAction.Shorter -> stringResource(R.string.ai_edit_shorter)
+    is EditAction.Custom -> request
 }
 
-/** Меню Правки: четыре действия (C1). */
+/** Меню Правки (C1): готовые действия, сохранённые свои запросы (#581) и «Свой запрос…». */
 @Composable
-internal fun EditMenu(onAction: (EditAction) -> Unit, onDismiss: () -> Unit) {
+internal fun EditMenu(requests: List<String>, onAction: (EditAction) -> Unit, onCustom: () -> Unit, onDismiss: () -> Unit) {
+    val actions = EditAction.presets + requests.map { EditAction.Custom(it) }
     ActionSheet(
-        actions = EditAction.entries.map { action -> SheetAction(stringResource(action.label())) { onAction(action) } },
+        actions = actions.map { action -> SheetAction(action.title()) { onAction(action) } } +
+            SheetAction(stringResource(R.string.ai_edit_custom), onClick = onCustom),
         onDismiss = onDismiss,
         title = stringResource(R.string.ai_edit_title),
+    )
+}
+
+/** Свой запрос Правки (#581): одна строка указанием для модели. */
+@Composable
+internal fun CustomRequestSheet(onRequest: (String) -> Unit, onDismiss: () -> Unit) {
+    TextInputSheet(
+        title = stringResource(R.string.ai_edit_custom_title),
+        initial = "",
+        placeholder = stringResource(R.string.ai_edit_custom_placeholder),
+        onSave = { text -> normalizeRequest(text).takeIf { it.isNotEmpty() }?.let(onRequest) ?: onDismiss() },
+        onDismiss = onDismiss,
+        maxLength = EditAction.MAX_REQUEST,
+        footer = stringResource(R.string.ai_edit_custom_footer),
     )
 }
 
@@ -166,14 +190,28 @@ internal fun EditPreview(proposal: EditProposal, edit: ComposerEdit) {
     val pulse = rememberInfiniteTransition(label = "edit")
     val alpha by pulse.animateFloat(0.35f, 0.8f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "alpha")
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
             Text(
-                stringResource(proposal.action.label()),
+                proposal.action.title(),
+                modifier = Modifier.weight(1f, fill = false),
                 color = colors.accent,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            // Удачный свой запрос — сохранить в меню ✦ (#581)
+            val custom = proposal.action as? EditAction.Custom
+            if (custom != null && custom.request !in edit.requests) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.ai_edit_save_request),
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { edit.onSaveRequest(custom.request) }.padding(horizontal = 4.dp),
+                    color = colors.accent,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
         val textStyle = MaterialTheme.typography.bodyLarge
         when {

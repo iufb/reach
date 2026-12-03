@@ -55,6 +55,8 @@ class AiSettingsViewModel @Inject constructor(
 
     fun update(block: (AiPrefs) -> AiPrefs) = settings.update(block)
 
+    fun removeEditRequest(request: String) = settings.removeEditRequest(request)
+
     fun setWifiOnly(on: Boolean) {
         settings.update { it.copy(wifiOnly = on) }
         ai.onWifiOnlyChanged()
@@ -82,6 +84,14 @@ fun AiSettingsScreen(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltVi
     }
     val hasNano = nano.supported
     var choosingSpeech by remember { mutableStateOf(false) }
+    var deletingRequest by remember { mutableStateOf<String?>(null) }
+    deletingRequest?.let { request ->
+        ActionSheet(
+            title = request,
+            actions = listOf(SheetAction(stringResource(R.string.ai_request_delete), destructive = true) { viewModel.removeEditRequest(request) }),
+            onDismiss = { deletingRequest = null },
+        )
+    }
     if (choosingSpeech) {
         ActionSheet(
             title = stringResource(R.string.ai_speech_language_title),
@@ -145,6 +155,14 @@ fun AiSettingsScreen(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltVi
                             )
                             SwitchCell(stringResource(R.string.ai_settings_auto_transcribe), prefs.autoTranscribe, divider = false) { on ->
                                 viewModel.update { it.copy(autoTranscribe = on) }
+                            }
+                        }
+                    }
+                    // Свои запросы Правки (#581): сохраняются из предпросмотра, здесь — удалить
+                    if (hasNano && prefs.edit && prefs.editRequests.isNotEmpty()) {
+                        GroupedSection(header = stringResource(R.string.ai_settings_requests), footer = stringResource(R.string.ai_settings_requests_footer)) {
+                            prefs.editRequests.forEachIndexed { i, request ->
+                                GroupedCell(request, onClick = { deletingRequest = request }, chevron = false, divider = i < prefs.editRequests.lastIndex)
                             }
                         }
                     }

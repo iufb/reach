@@ -1,5 +1,9 @@
 package io.github.iufb.reach.chat
 
+import kotlinx.coroutines.delay
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -454,8 +458,22 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     },
                                 )
                                 Row(Modifier.padding(end = 4.dp, bottom = (PillHeight - FIELD_ICON) / 2)) {
-                                    // ✦ Правки — с третьего слова (E1); и при редактировании своего сообщения
-                                    if (edit != null && wordCount(field.text) >= DraftEdit.MIN_WORDS) {
+                                    // ✦ Правки (E1, #582): есть что править — после паузы в наборе, плавно
+                                    val editable = edit != null && DraftEdit.editable(field.text)
+                                    var showEdit by remember { mutableStateOf(false) }
+                                    LaunchedEffect(editable, field.text) {
+                                        if (!editable) {
+                                            showEdit = false
+                                        } else if (!showEdit) {
+                                            delay(EDIT_BUTTON_DELAY_MS)
+                                            showEdit = true
+                                        }
+                                    }
+                                    AnimatedVisibility(
+                                        visible = showEdit,
+                                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
+                                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
+                                    ) {
                                         EditButton { editMenu = true }
                                     }
                                     state.silent?.let { silent -> SilentToggle(silent, state.onToggleSilent) }
@@ -538,8 +556,20 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
             }
         }
     }
+    var customRequest by remember { mutableStateOf(false) }
     if (editMenu && edit != null) {
-        EditMenu(onAction = edit.onAction, onDismiss = { editMenu = false })
+        EditMenu(
+            requests = edit.requests,
+            onAction = edit.onAction,
+            onCustom = { customRequest = true },
+            onDismiss = { editMenu = false },
+        )
+    }
+    if (customRequest && edit != null) {
+        CustomRequestSheet(
+            onRequest = { customRequest = false; edit.onAction(EditAction.Custom(it)) },
+            onDismiss = { customRequest = false },
+        )
     }
     linkFor?.let { range ->
         LinkDialog(
@@ -931,5 +961,5 @@ private const val RIPPLE_ALPHA = 0.3f
 private val RIPPLE_START = 10.dp
 private const val THUMB_POP_FROM = 0.7f
 private const val PENDING_ALPHA = 0.18f
-/** Слова в черновике — ✦ Правки появляется с [DraftEdit.MIN_WORDS]. */
-private fun wordCount(text: String): Int = text.split(Regex("\\s+")).count { it.isNotBlank() }
+/** Пауза в наборе, после которой появляется ✦ (#582): пока печатают, иконки в поле не двигаются. */
+private const val EDIT_BUTTON_DELAY_MS = 700L
