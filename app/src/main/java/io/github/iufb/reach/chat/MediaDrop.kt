@@ -94,7 +94,7 @@ internal class MediaDropState(private val pullRange: Float, private val overRang
     private val distance: Float
         get() {
             val p = pointer ?: return Float.MAX_VALUE
-            val r = field ?: return Float.MAX_VALUE
+            val r = this.field ?: return Float.MAX_VALUE
             val dx = max(max(r.left - p.x, 0f), p.x - r.right)
             val dy = max(max(r.top - p.y, 0f), p.y - r.bottom)
             return hypot(dx, dy)
