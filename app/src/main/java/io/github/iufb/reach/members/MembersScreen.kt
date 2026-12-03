@@ -1,5 +1,6 @@
 package io.github.iufb.reach.members
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,10 +62,10 @@ fun MembersScreen(
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val contacts by viewModel.contactList.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val toasts = LocalToasts.current
     val privacyText = stringResource(R.string.new_chat_privacy_failed)
     LaunchedEffect(viewModel) {
-        viewModel.errors.collect { snackbar.showSnackbar(if (it == MembersViewModel.PRIVACY_MARKER) privacyText else it) }
+        viewModel.errors.collect { toasts.show(if (it == MembersViewModel.PRIVACY_MARKER) privacyText else it) }
     }
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(viewModel) { viewModel.closed.collect { back() } }
@@ -84,7 +84,6 @@ fun MembersScreen(
     ListScreen(
         title = stringResource(if (viewModel.isChannel) R.string.members_subscribers else R.string.members_title),
         onBack = onBack,
-        snackbar = snackbar,
         // Полный список — простой, как контакты: на белом видны сегмент и поиск
         background = colors.background,
         actions = {

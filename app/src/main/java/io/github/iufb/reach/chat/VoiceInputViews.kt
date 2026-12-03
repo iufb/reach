@@ -1,9 +1,9 @@
 package io.github.iufb.reach.chat
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -260,11 +260,12 @@ internal fun rememberRecordingUi(): RecordingUi {
 @Composable
 internal fun MicButton(voice: VoiceInput, ui: RecordingUi) {
     val context = LocalContext.current
+    val toasts = LocalToasts.current
     val haptics = LocalHapticFeedback.current
     val current by rememberUpdatedState(voice)
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (current.videoMode && !result.values.all { it }) {
-            Toast.makeText(context, R.string.video_note_permission, Toast.LENGTH_LONG).show()
+            toasts.show(context.getString(R.string.video_note_permission), R.drawable.ic_camera)
         }
     }
     val state = voice.state

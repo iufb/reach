@@ -1,5 +1,6 @@
 package io.github.iufb.reach.topics
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,8 +72,8 @@ fun TopicsScreen(
     val chat by viewModel.chat.collectAsStateWithLifecycle()
     val topics by viewModel.topics.collectAsStateWithLifecycle()
     val rights by viewModel.rights.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
+    val toasts = LocalToasts.current
+    LaunchedEffect(viewModel) { viewModel.errors.collect { toasts.show(it) } }
     val open by rememberUpdatedState(onOpenTopic)
     LaunchedEffect(viewModel) { viewModel.openTopic.collect { open(viewModel.chatId, it) } }
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -93,7 +93,6 @@ fun TopicsScreen(
         title = chat?.title.orEmpty(),
         onBack = onBack,
         background = ReachTheme.colors.background,
-        snackbar = snackbar,
         loading = list == null,
         state = listState,
         skeleton = { items(SKELETON_TOPICS, contentType = { "skeleton" }) { SkeletonTopicRow(it) } },

@@ -1,11 +1,11 @@
 package io.github.iufb.reach.rights
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,13 +46,12 @@ private fun FlagsScaffold(
     onSave: () -> Unit,
     content: LazyListScope.() -> Unit,
 ) {
-    val snackbar = remember { SnackbarHostState() }
+    val toasts = LocalToasts.current
     val back by rememberUpdatedState(onBack)
-    LaunchedEffect(events) { events.collect { if (it == null) back() else snackbar.showSnackbar(it) } }
+    LaunchedEffect(events) { events.collect { if (it == null) back() else toasts.show(it) } }
     ListScreen(
         title = title,
         onBack = onBack,
-        snackbar = snackbar,
         loading = !loaded,
         actions = { PillTextButton(stringResource(R.string.save), onClick = onSave, bold = true, enabled = loaded && !busy) },
     ) {

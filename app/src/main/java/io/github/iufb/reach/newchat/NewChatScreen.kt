@@ -1,5 +1,6 @@
 package io.github.iufb.reach.newchat
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -27,8 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,11 +70,11 @@ fun NewChatScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, viewModel: NewC
     val state by viewModel.state.collectAsStateWithLifecycle()
     val contacts by viewModel.contactList.collectAsStateWithLifecycle()
     val usernameStatus by viewModel.usernameStatus.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val toasts = LocalToasts.current
     val privacyText = stringResource(R.string.new_chat_privacy_failed)
     LaunchedEffect(viewModel) {
         viewModel.errors.collect { error ->
-            snackbar.showSnackbar(if (error.startsWith(NewChatViewModel.PRIVACY_MARKER)) privacyText else error)
+            toasts.show(if (error.startsWith(NewChatViewModel.PRIVACY_MARKER)) privacyText else error)
         }
     }
     val created by rememberUpdatedState(onCreated)
@@ -189,7 +188,6 @@ fun NewChatScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, viewModel: NewC
                 },
                 background = if (picking) colors.background else colors.groupedBackground,
             )
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }
 }

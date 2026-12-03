@@ -1,5 +1,6 @@
 package io.github.iufb.reach.navigation
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -25,7 +26,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import io.github.iufb.reach.ailab.AiLabScreen
 import io.github.iufb.reach.auth.AuthState
-import android.widget.Toast
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -399,6 +399,7 @@ private fun LinkEffects(
     openExternal: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val toasts = LocalToasts.current
     LaunchedEffect(openLink, authState) {
         if (openLink != null && authState == AuthState.Ready) {
             links.open(openLink)
@@ -410,14 +411,15 @@ private fun LinkEffects(
             when (event) {
                 is LinkEvent.OpenChat -> navController.navigate(ChatRoute(event.chatId, event.messageId))
                 is LinkEvent.External -> openExternal(event.url)
-                is LinkEvent.Message -> Toast.makeText(
-                    context,
-                    when (event.text) {
-                        LinkMessage.RequestSent -> R.string.invite_request_sent
-                        LinkMessage.Invalid -> R.string.invite_invalid
-                    },
-                    Toast.LENGTH_SHORT,
-                ).show()
+                is LinkEvent.Message -> toasts.show(
+                    context.getString(
+                        when (event.text) {
+                            LinkMessage.RequestSent -> R.string.invite_request_sent
+                            LinkMessage.Invalid -> R.string.invite_invalid
+                        },
+                    ),
+                    R.drawable.ic_link,
+                )
             }
         }
     }

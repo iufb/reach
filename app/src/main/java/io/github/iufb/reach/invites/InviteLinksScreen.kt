@@ -1,5 +1,6 @@
 package io.github.iufb.reach.invites
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -25,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,8 +80,8 @@ import kotlinx.coroutines.launch
 fun InviteLinksScreen(onBack: () -> Unit, viewModel: InviteLinksViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val requests by viewModel.requests.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
+    val toasts = LocalToasts.current
+    LaunchedEffect(viewModel) { viewModel.errors.collect { toasts.show(it) } }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -100,7 +100,6 @@ fun InviteLinksScreen(onBack: () -> Unit, viewModel: InviteLinksViewModel = hilt
     ListScreen(
         title = stringResource(R.string.invite_links_title),
         onBack = onBack,
-        snackbar = snackbar,
         loading = !state.loaded,
     ) {
         state.primary?.let { primary ->

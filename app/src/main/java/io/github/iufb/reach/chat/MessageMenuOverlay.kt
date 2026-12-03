@@ -1,5 +1,6 @@
 package io.github.iufb.reach.chat
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
@@ -78,7 +79,6 @@ import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.launch
 import io.github.iufb.reach.BuildConfig
 import androidx.compose.ui.platform.LocalContext
-import android.widget.Toast
 
 /**
  * Поднятый пузырь меню (Telegram iOS): какое сообщение, где оно лежит в ленте и его «снимок» —
@@ -305,6 +305,7 @@ private fun ActionCard(menu: MessageMenu, interactions: MessageInteractions) {
     val colors = ReachTheme.colors
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
+    val toasts = LocalToasts.current
     val scope = rememberCoroutineScope()
     val actions = menu.actions
     val message = menu.message
@@ -336,7 +337,7 @@ private fun ActionCard(menu: MessageMenu, interactions: MessageInteractions) {
             add(
                 MenuRow(R.string.message_action_debug, R.drawable.ic_info) {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, message.debugDump()))) }
-                    Toast.makeText(context, R.string.message_debug_copied, Toast.LENGTH_SHORT).show()
+                    toasts.show(context.getString(R.string.message_debug_copied), R.drawable.ic_copy)
                     interactions.onDismissMenu()
                 },
             )

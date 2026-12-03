@@ -1,5 +1,6 @@
 package io.github.iufb.reach.settings
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -19,8 +20,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,8 +100,8 @@ fun SettingsScreen(
     val textFont by viewModel.textFont.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val language = languageName(remember(context, AppLanguages.revision.intValue) { AppLanguages.current(context) })
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
+    val toasts = LocalToasts.current
+    LaunchedEffect(viewModel) { viewModel.errors.collect { toasts.show(it) } }
     var confirmLogOut by rememberSaveable { mutableStateOf(false) }
     val colors = ReachTheme.colors
     // Фигуры Expressive у плашек иконок (#468, ADR-0016) — только при включённом флаге
@@ -181,7 +180,6 @@ fun SettingsScreen(
                 scrimAlpha = { titleAlpha },
             )
             MainTabBar(MainTab.Settings, onSelectTab, Modifier.align(Alignment.BottomCenter))
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = TabBarHeight + 16.dp))
         }
     }
     if (confirmLogOut) {

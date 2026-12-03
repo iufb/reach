@@ -1,5 +1,6 @@
 package io.github.iufb.reach.contacts
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
@@ -29,8 +30,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -129,10 +128,10 @@ private fun ContactsList(
 ) {
     val list by viewModel.list.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val toasts = LocalToasts.current
     val notFoundText = stringResource(R.string.contacts_not_found)
-    LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
-    LaunchedEffect(viewModel) { viewModel.notFound.collect { snackbar.showSnackbar(notFoundText) } }
+    LaunchedEffect(viewModel) { viewModel.errors.collect { toasts.show(it) } }
+    LaunchedEffect(viewModel) { viewModel.notFound.collect { toasts.show(notFoundText) } }
     val open by rememberUpdatedState(onOpenChat)
     LaunchedEffect(viewModel) { viewModel.openChat.collect { open(it) } }
     val colors = ReachTheme.colors
@@ -190,7 +189,6 @@ private fun ContactsList(
             }
             ReachTopBar(title = title, navigation = navigation, actions = actions)
             tabBar?.invoke(Modifier.align(Alignment.BottomCenter))
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
         }
     }
 }

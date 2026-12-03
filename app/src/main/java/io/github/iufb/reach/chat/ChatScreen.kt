@@ -1,5 +1,8 @@
 package io.github.iufb.reach.chat
 
+import android.content.res.Resources
+import io.github.iufb.reach.ui.components.ToastData
+import io.github.iufb.reach.ui.components.LocalToasts
 import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -189,17 +192,20 @@ fun ChatScreen(
     val startVideoCall = rememberStartCall(onStarted = onOpenCall, video = true)
     // Перезвонить тем же видом звонка: на видеозвонок — видео (#411)
     val callBack = { video: Boolean -> viewModel.callUserId?.let(if (video) startVideoCall else startCall) ?: Unit }
+    val toasts = LocalToasts.current
+    val resources = LocalContext.current.resources
     LaunchedEffect(forwardedTo) {
         if (forwardedTo != null) {
-            delay(TOAST_MS)
+            toasts.show(resources.getString(R.string.forward_done, forwardedTo), R.drawable.ic_forward)
             onForwardedShown()
         }
     }
     val fontNotice by viewModel.fontNotice.collectAsStateWithLifecycle()
+    val openFontSettings by rememberUpdatedState(onOpenFontSettings)
     LaunchedEffect(fontNotice) {
-        fontNotice?.let {
-            delay(FONT_TOAST_MS)
-            viewModel.dismissFontNotice(it)
+        fontNotice?.let { notice ->
+            toasts.show(fontToast(resources, notice, openFontSettings))
+            viewModel.dismissFontNotice(notice)
         }
     }
     val scopeInfo by viewModel.scopeInfo.collectAsStateWithLifecycle()
@@ -268,7 +274,7 @@ fun ChatScreen(
     }
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LaunchedEffect(viewModel) { viewModel.openFile.collect { openFile(context, it) } }
+    LaunchedEffect(viewModel) { viewModel.openFile.collect { openFile(context, it, toasts) } }
     viewer?.let { (items, index) -> MediaViewer(items, index) { viewer = null } }
     val openedStickerSet by viewModel.openedStickerSet.collectAsStateWithLifecycle()
     val audio by viewModel.audio.collectAsStateWithLifecycle()
@@ -337,8 +343,6 @@ fun ChatScreen(
             chat, state, senders, onBack,
             canSendStickers = canSendStickers,
             onSendSticker = viewModel::sendSticker,
-            toast = fontNotice?.let { notice -> fontToast(notice, onOpenFontSettings?.let { open -> { viewModel.dismissFontNotice(notice); open() } }) }
-                ?: forwardedTo?.let { ChatToastData(stringResource(R.string.forward_done, it)) },
             header = header,
             onOpenProfile = { chat?.let { onOpenProfile(it.id) } },
             onOpenScheduled = { chat?.let { onOpenScheduled(it.id) } },
@@ -524,7 +528,6 @@ private fun ChatContent(
     onPinnedClick: () -> Unit = {},
     onNowPlayingClick: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
     /** Короткое уведомление под шапкой («Переслано в …»); `null` — нет. */
-    toast: ChatToastData? = null,
     /** `false` — на вкладке «Стикеры» панели текст об ограничении. */
     canSendStickers: Boolean = true,
     /** Тап по стикеру в панели; `null` — вкладка «Стикеры» с заглушкой (превью). */
@@ -609,7 +612,6 @@ private fun ChatContent(
                 }
                 if (pinned != null) PinnedBar(pinned, onPinnedClick)
                 NowPlayingBar(onNowPlayingClick)
-                ChatToast(toast)
             }
             recordingOverlay(bottomHeight)
             Box(
@@ -641,75 +643,21 @@ private fun ChatContent(
     }
 }
 
-/** Тост под шапкой: текст, значок и необязательное действие справа («Открыть»). */
-internal data class ChatToastData(
-    val text: String,
-    val icon: Int = R.drawable.ic_forward,
-    val actionLabel: String? = null,
-    val onAction: (() -> Unit)? = null,
-)
-
 /** Тост о шрифте: «Шрифт добавлен: …» с «Открыть» или текст ошибки импорта. */
-@Composable
-private fun fontToast(notice: FontNotice, onOpen: (() -> Unit)?): ChatToastData = when (notice) {
-    is FontNotice.Added -> ChatToastData(
-        text = stringResource(
+private fun fontToast(resources: Resources, notice: FontNotice, onOpen: (() -> Unit)?): ToastData = when (notice) {
+    is FontNotice.Added -> ToastData(
+        text = resources.getString(
             R.string.font_toast_added,
             notice.font.name,
-            stringResource(if (notice.font.kind == FontKind.Emoji) R.string.font_toast_kind_emoji else R.string.font_toast_kind_text),
+            resources.getString(if (notice.font.kind == FontKind.Emoji) R.string.font_toast_kind_emoji else R.string.font_toast_kind_text),
         ),
         icon = R.drawable.ic_text,
-        actionLabel = onOpen?.let { stringResource(R.string.font_toast_open) },
+        actionLabel = onOpen?.let { resources.getString(R.string.font_toast_open) },
         onAction = onOpen,
     )
-    is FontNotice.Failed -> ChatToastData(stringResource(notice.message ?: R.string.font_toast_failed), icon = R.drawable.ic_text)
+    is FontNotice.Failed -> ToastData(resources.getString(notice.message ?: R.string.font_toast_failed), icon = R.drawable.ic_text)
 }
 
-/** Тост Telegram iOS под шапкой: стеклянная пилюля со значком; появляется и уходит плавно. */
-@Composable
-private fun ChatToast(toast: ChatToastData?) {
-    // Последний тост держим, пока он уезжает
-    var last by remember { mutableStateOf(toast) }
-    if (toast != null) last = toast
-    AnimatedVisibility(
-        visible = toast != null,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
-    ) {
-        val shown = last ?: return@AnimatedVisibility
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-            Row(
-                Modifier.glass(RoundedCornerShape(percent = 50)).padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(painterResource(shown.icon), contentDescription = null, Modifier.size(20.dp), tint = ReachTheme.colors.accent)
-                Text(
-                    shown.text,
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = ReachTheme.colors.label,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (shown.actionLabel != null && shown.onAction != null) {
-                    Text(
-                        shown.actionLabel,
-                        modifier = Modifier.clickable(onClick = shown.onAction),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ReachTheme.colors.accent,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-private const val TOAST_MS = 2_500L
-/** Тост о шрифте дольше: в нём есть действие. */
-private const val FONT_TOAST_MS = 4_000L
 
 /** Насколько размыт чат под меню сообщения. */
 private val MENU_BLUR = 18.dp

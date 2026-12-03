@@ -1,6 +1,8 @@
 package io.github.iufb.reach.stickers
 
-import android.widget.Toast
+import androidx.compose.ui.zIndex
+import io.github.iufb.reach.ui.components.ToastHost
+import io.github.iufb.reach.ui.components.Toasts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
@@ -250,9 +252,10 @@ fun StickerPreview(
 
     val viewModel: StickerPreviewViewModel = hiltViewModel()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    // Диалог — отдельное окно, общий тост остался бы под ним: свой, внутри диалога (#574)
+    val toasts = remember { Toasts() }
     LaunchedEffect(viewModel) {
-        viewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        viewModel.errors.collect { toasts.show(it) }
     }
     val colors = ReachTheme.colors
 
@@ -271,6 +274,7 @@ fun StickerPreview(
                 .clickable(remember { MutableInteractionSource() }, indication = null) { if (!state.dragging) state.dismiss() },
             contentAlignment = Alignment.Center,
         ) {
+            ToastHost(toasts, Modifier.align(Alignment.TopCenter).zIndex(1f))
             val side = (maxWidth - PREVIEW_MARGIN * 2).coerceAtMost(PREVIEW_MAX)
             val menuAlpha by animateFloatAsState(if (state.dragging) 0f else 1f, tween(MENU_FADE_MS), label = "menu")
             Column(

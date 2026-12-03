@@ -1,9 +1,9 @@
 package io.github.iufb.reach.calls
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -26,6 +26,7 @@ import io.github.iufb.reach.R
 @Composable
 fun rememberStartCall(onStarted: () -> Unit, video: Boolean = false, viewModel: CallViewModel = hiltViewModel()): (userId: Long) -> Unit {
     val context = LocalContext.current
+    val toasts = LocalToasts.current
     val started by rememberUpdatedState(onStarted)
     var pending by rememberSaveable { mutableStateOf<Long?>(null) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -33,11 +34,11 @@ fun rememberStartCall(onStarted: () -> Unit, video: Boolean = false, viewModel: 
         pending = null
         if (userId == null) return@rememberLauncherForActivityResult
         if (result[Manifest.permission.RECORD_AUDIO] == false || !context.granted(Manifest.permission.RECORD_AUDIO)) {
-            Toast.makeText(context, R.string.call_mic_permission, Toast.LENGTH_SHORT).show()
+            toasts.show(context.getString(R.string.call_mic_permission), R.drawable.ic_mic)
             return@rememberLauncherForActivityResult
         }
         val camera = video && context.granted(Manifest.permission.CAMERA)
-        if (video && !camera) Toast.makeText(context, R.string.call_camera_permission, Toast.LENGTH_SHORT).show()
+        if (video && !camera) toasts.show(context.getString(R.string.call_camera_permission), R.drawable.ic_camera)
         viewModel.startCall(userId, video = camera)
         started()
     }

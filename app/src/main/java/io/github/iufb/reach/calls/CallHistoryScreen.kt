@@ -1,5 +1,6 @@
 package io.github.iufb.reach.calls
 
+import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -32,8 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -99,8 +98,8 @@ fun CallHistoryScreen(
     var picking by rememberSaveable { mutableStateOf(false) }
     val startCall = rememberStartCall(onStarted = onOpenCall)
     val startVideoCall = rememberStartCall(onStarted = onOpenCall, video = true)
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) { viewModel.errors.collect { snackbar.showSnackbar(it) } }
+    val toasts = LocalToasts.current
+    LaunchedEffect(viewModel) { viewModel.errors.collect { toasts.show(it) } }
     val colors = ReachTheme.colors
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottom = navBar + TabBarHeight + 16.dp
@@ -202,7 +201,6 @@ fun CallHistoryScreen(
                 )
             }
             MainTabBar(MainTab.Calls, onSelectTab, Modifier.align(Alignment.BottomCenter))
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
         }
     }
     if (picking) {

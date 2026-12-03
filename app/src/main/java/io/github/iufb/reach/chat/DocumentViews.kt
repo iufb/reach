@@ -1,11 +1,11 @@
 package io.github.iufb.reach.chat
 
+import io.github.iufb.reach.ui.components.Toasts
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.text.format.Formatter
 import android.util.Log
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,7 +85,7 @@ private fun fileSize(context: Context, bytes: Long): String =
     if (bytes > 0) Formatter.formatShortFileSize(context, bytes) else ""
 
 /** Открывает скачанный файл во внешнем приложении через FileProvider. */
-internal fun openFile(context: Context, file: OpenFile) {
+internal fun openFile(context: Context, file: OpenFile, toasts: Toasts) {
     runCatching {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(file.path))
         val intent = Intent(Intent.ACTION_VIEW)
@@ -95,7 +95,7 @@ internal fun openFile(context: Context, file: OpenFile) {
     }.onFailure {
         Log.w("DocumentViews", "can't open ${file.path}", it)
         if (it is ActivityNotFoundException || it is IllegalArgumentException) {
-            Toast.makeText(context, R.string.document_no_app, Toast.LENGTH_SHORT).show()
+            toasts.show(context.getString(R.string.document_no_app))
         }
     }
 }
