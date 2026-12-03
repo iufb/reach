@@ -251,6 +251,10 @@ class ChatViewModel @Inject constructor(
     private val _dropNeedsAccess = MutableStateFlow<List<Uri>>(emptyList())
     val dropNeedsAccess: StateFlow<List<Uri>> = _dropNeedsAccess.asStateFlow()
 
+    /** Не вышло прикрепить брошенное фото — текст для тоста (#574): он уходит сам, поле ввода не трогает. */
+    private val _dropNotices = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val dropNotices: SharedFlow<String> = _dropNotices.asSharedFlow()
+
     private val _editingPhoto = MutableStateFlow<Int?>(null)
     /** Какое из выбранных фото открыто в редакторе. */
     val editingPhoto: StateFlow<Int?> = _editingPhoto.asStateFlow()
@@ -1010,11 +1014,13 @@ class ChatViewModel @Inject constructor(
                 failure?.let { e ->
                     val reason = userErrors.text(R.string.chat_drop_read_failed)
                     // В отладочных сборках — и само исключение: на чужом устройстве logcat не прочитать
-                    _sendError.value = if (BuildConfig.DEBUG) {
-                        "$reason (grant=$granted, ${uris.first().authority}; ${e.javaClass.simpleName}: ${e.message})"
-                    } else {
-                        reason
-                    }
+                    _dropNotices.tryEmit(
+                        if (BuildConfig.DEBUG) {
+                            "$reason (grant=$granted, ${uris.first().authority}; ${e.javaClass.simpleName}: ${e.message})"
+                        } else {
+                            reason
+                        },
+                    )
                 }
                 _attached.update { (it + images).take(MAX_ATTACHED) }
             } finally {
@@ -1031,7 +1037,7 @@ class ChatViewModel @Inject constructor(
         if (granted) {
             importAttached(uris, granted = false, askAccess = false) {}
         } else {
-            _sendError.value = userErrors.text(R.string.chat_drop_needs_access)
+            _dropNotices.tryEmit(userErrors.text(R.string.chat_drop_needs_access))
         }
     }
 

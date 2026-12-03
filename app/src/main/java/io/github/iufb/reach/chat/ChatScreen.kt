@@ -262,6 +262,7 @@ fun ChatScreen(
         viewModel.onDropAccessResult(result[photoPermissions.first()] == true)
     }
     LaunchedEffect(dropNeedsAccess) { if (dropNeedsAccess.isNotEmpty()) dropAccessRequest.launch(photoPermissions) }
+    LaunchedEffect(viewModel) { viewModel.dropNotices.collect { toasts.show(it, R.drawable.ic_photo) } }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_PHOTOS)) {
         viewModel.onPhotosPicked(it)
     }
