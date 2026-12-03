@@ -138,6 +138,11 @@ class ChatViewModel @Inject constructor(
     private val fontStore: FontStore,
     private val tgs: TgsLoader,
     private val autoDownload: AutoDownload,
+    onDeviceAi: io.github.iufb.reach.ai.OnDeviceAi,
+    aiSettings: io.github.iufb.reach.ai.AiSettings,
+    retell: io.github.iufb.reach.ai.Retell,
+    draftEdit: io.github.iufb.reach.ai.DraftEdit,
+    transcriber: io.github.iufb.reach.ai.Transcriber,
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<ChatRoute>()
@@ -174,6 +179,27 @@ class ChatViewModel @Inject constructor(
     private val _draft = MutableStateFlow(RichText.Empty)
     /** Набранное в поле ввода, с оформлением. */
     val draft: StateFlow<RichText> = _draft.asStateFlow()
+
+    /** AI на устройстве: Пересказ, Правка, Расшифровка (эпик #562). */
+    val ai: ChatAi by lazy {
+        ChatAi(
+            scope = viewModelScope,
+            chatId = chatId,
+            wholeChat = scope == ChatScope.Whole,
+            chat = chat,
+            history = history.state,
+            visibleIds = visibleMessageIds,
+            draftText = { _draft.value.text },
+            setDraft = ::onDraftChange,
+            markRead = { chat.value?.let { chatsRepository.markAsRead(it) } },
+            onDevice = onDeviceAi,
+            settings = aiSettings,
+            retell = retell,
+            draftEdit = draftEdit,
+            transcriber = transcriber,
+            files = files,
+        )
+    }
 
     private val _focusRequest = MutableStateFlow(0)
     /** Растёт, когда поле ввода должно получить фокус: «Ответить», «Изменить». */

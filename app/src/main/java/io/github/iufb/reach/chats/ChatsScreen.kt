@@ -119,6 +119,9 @@ fun ChatsScreen(
     val activities by viewModel.activities.collectAsStateWithLifecycle()
     val online by viewModel.onlineUsers.collectAsStateWithLifecycle()
     val menuChat by viewModel.menuChat.collectAsStateWithLifecycle()
+    val canRetell by viewModel.canRetell.collectAsStateWithLifecycle()
+    val retellState by viewModel.retell.state.collectAsStateWithLifecycle()
+    val retellNeedModel by viewModel.retell.needModel.collectAsStateWithLifecycle()
     val archive by viewModel.archive.collectAsStateWithLifecycle()
     val list by viewModel.list.collectAsStateWithLifecycle()
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
@@ -146,7 +149,28 @@ fun ChatsScreen(
                 onSetArchived = viewModel::setArchived,
                 onSetMuteFor = viewModel::setMuteFor,
                 onSetUnread = viewModel::setUnread,
+                onRetell = if (canRetell) viewModel::retellChat else null,
             ), onDismiss = viewModel::dismissMenu)
+    }
+    // Пересказ из списка чатов (#565): та же шторка, что в чате
+    retellState?.let { retell ->
+        io.github.iufb.reach.ai.RetellSheet(
+            state = retell,
+            onDismiss = viewModel.retell::close,
+            onRetry = { viewModel.retell.start(retell.chatId, retell.language) },
+            onLanguage = { viewModel.retell.start(retell.chatId, it) },
+            onJump = { messageId -> onOpenMessage(retell.chatId, messageId) },
+            onMarkRead = { viewModel.markRead(retell.chatId) },
+        )
+    }
+    if (retellNeedModel) {
+        val status by viewModel.ai.status.collectAsStateWithLifecycle()
+        io.github.iufb.reach.ai.ModelSheet(
+            title = R.string.ai_model_sheet_title,
+            status = status,
+            onDownload = viewModel.ai::download,
+            onDismiss = viewModel.retell::closeModelSheet,
+        )
     }
 }
 

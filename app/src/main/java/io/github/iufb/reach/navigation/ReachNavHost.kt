@@ -24,6 +24,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import io.github.iufb.reach.ai.AiSettingsScreen
 import io.github.iufb.reach.ailab.AiLabScreen
 import io.github.iufb.reach.auth.AuthState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -104,6 +105,7 @@ import kotlinx.serialization.Serializable
 /** Настройки → Шрифт (#274); сюда же ведёт «Установить как шрифт» из чата. */
 @Serializable data object FontRoute
 @Serializable data object LanguageRoute
+@Serializable data object AiSettingsRoute
 @Serializable data class ScheduledRoute(val chatId: Long)
 @Serializable data class TopicsRoute(val chatId: Long)
 @Serializable data object NewMessageRoute
@@ -241,6 +243,7 @@ fun ReachNavHost(
                                         // Каталог компонентов — только для проверки дизайна в debug-сборках
                                         onOpenComponents = if (BuildConfig.DEBUG) ({ navController.navigate(ComponentsRoute) }) else null,
                                         onOpenAiLab = if (BuildConfig.DEBUG) ({ navController.navigate(AiLabRoute()) }) else null,
+                                        onOpenAi = { navController.navigate(AiSettingsRoute) },
                                     )
                                 },
                             )
@@ -334,6 +337,7 @@ fun ReachNavHost(
                     composable<EditProfileRoute> { EditProfileScreen(onBack = { navController.popBackStack() }) }
                     composable<ComponentsRoute> { ComponentCatalogScreen(onBack = { navController.popBackStack() }) }
                     composable<AiLabRoute> { AiLabScreen(onBack = { navController.popBackStack() }) }
+                    composable<AiSettingsRoute> { AiSettingsScreen(onBack = { navController.popBackStack() }) }
                     composable<BlockedRoute> { BlockedScreen(onBack = { navController.popBackStack() }) }
                     composable<CallRoute> { CallScreen(onBack = { navController.popBackStack() }) }
                     composable<ContactSyncRoute> { ContactSyncScreen(onBack = { navController.popBackStack() }) }

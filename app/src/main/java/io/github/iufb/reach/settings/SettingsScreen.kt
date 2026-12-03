@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iufb.reach.R
+import io.github.iufb.reach.ai.rememberAiEntryPoint
+import io.github.iufb.reach.ai.supported
 import io.github.iufb.reach.ui.format.AppLanguages
 import androidx.compose.ui.platform.LocalContext
 import io.github.iufb.reach.navigation.MainTab
@@ -93,8 +95,14 @@ fun SettingsScreen(
     onOpenComponents: (() -> Unit)? = null,
     /** «AI-лаборатория» (#558); только в debug-сборках. */
     onOpenAiLab: (() -> Unit)? = null,
+    /** «AI на устройстве» (#563); пункт виден, только если устройство умеет хоть одну AI-функцию. */
+    onOpenAi: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val aiEntry = rememberAiEntryPoint()
+    val nanoStatus by aiEntry.onDeviceAi().status.collectAsStateWithLifecycle()
+    val speechStatus by aiEntry.transcriber().status.collectAsStateWithLifecycle()
+    val aiAvailable = nanoStatus.supported || speechStatus.supported
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val loggingOut by viewModel.loggingOut.collectAsStateWithLifecycle()
     val textFont by viewModel.textFont.collectAsStateWithLifecycle()
@@ -144,6 +152,7 @@ fun SettingsScreen(
                                     onOpenAppearance?.let { SettingsLink(R.string.appearance_title, R.drawable.ic_brush, CellIconColors.Teal, it) },
                                     onOpenFont?.let { SettingsLink(R.string.font_title, R.drawable.ic_text, CellIconColors.Blue, it, textFont ?: INTER) },
                                     onOpenLanguage?.let { SettingsLink(R.string.language_title, R.drawable.ic_globe, CellIconColors.Purple, it, language) },
+                                    onOpenAi?.takeIf { aiAvailable }?.let { SettingsLink(R.string.ai_settings_title, R.drawable.ic_sparkle, CellIconColors.Purple, it) },
                                 ),
                                 shape = shapes?.general,
                             )

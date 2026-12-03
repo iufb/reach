@@ -171,7 +171,7 @@ internal fun MessageMenuOverlay(state: MessageMenuOverlayState, menu: MessageMen
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                 )
                 // Раскрытые реакции закрывают меню, но его высота остаётся в расчёте — пузырь не прыгает
-                Box(Modifier.layoutId(ID_MENU)) { if (!expanded) ActionCard(current, interactions) else ActionCardSpace(current, aiLab = interactions.onOpenAiLab != null) }
+                Box(Modifier.layoutId(ID_MENU)) { if (!expanded) ActionCard(current, interactions) else ActionCardSpace(current, aiLab = interactions.onOpenAiLab != null, transcribe = canTranscribe(current.message, interactions)) }
             },
             modifier = Modifier.fillMaxSize(),
         ) { measurables, constraints ->
@@ -290,14 +290,19 @@ private fun ReactionButton(key: ReactionKey, chosen: Boolean, onPick: (ReactionK
 
 /** Пустое место размером с карточку действий (пока раскрыты реакции). */
 @Composable
-private fun ActionCardSpace(menu: MessageMenu, aiLab: Boolean) {
-    Box(Modifier.width(MENU_WIDTH).height(ROW_HEIGHT * menuRowCount(menu.actions, aiLab)))
+private fun ActionCardSpace(menu: MessageMenu, aiLab: Boolean, transcribe: Boolean) {
+    Box(Modifier.width(MENU_WIDTH).height(ROW_HEIGHT * menuRowCount(menu.actions, aiLab, transcribe)))
 }
 
-private fun menuRowCount(actions: MessageActions, aiLab: Boolean): Int = listOf(
+private fun menuRowCount(actions: MessageActions, aiLab: Boolean, transcribe: Boolean): Int = listOf(
     actions.canReply, actions.canEdit, actions.copyText != null, actions.canPin, actions.canForward,
-    actions.canRetractVote, actions.canStopPoll, actions.canInstallFont, BuildConfig.DEBUG, aiLab, true, actions.canDelete,
+    actions.canRetractVote, actions.canStopPoll, actions.canInstallFont, transcribe, BuildConfig.DEBUG, aiLab, true, actions.canDelete,
 ).count { it }
+
+/** «Расшифровать» в меню: голосовое или кружок, если Расшифровка доступна (#568). */
+private fun canTranscribe(message: Message, interactions: MessageInteractions): Boolean =
+    interactions.onTranscribe != null &&
+        (message.content is io.github.iufb.reach.chats.MessageBody.Voice || message.content is io.github.iufb.reach.chats.MessageBody.VideoNote)
 
 /** Карточка действий: строки «название — значок справа», разделители, «Удалить» красным последним. */
 @Composable
@@ -332,6 +337,14 @@ private fun ActionCard(menu: MessageMenu, interactions: MessageInteractions) {
             add(MenuRow(if (quiz) R.string.quiz_stop else R.string.poll_stop, R.drawable.ic_stop) { interactions.onStopPoll(message) })
         }
         if (actions.canInstallFont) add(MenuRow(R.string.message_action_install_font, R.drawable.ic_text) { interactions.onInstallFont(message) })
+        if (canTranscribe(message, interactions)) {
+            add(
+                MenuRow(R.string.ai_transcribe, R.drawable.ic_sparkle) {
+                    interactions.onDismissMenu()
+                    interactions.onTranscribe?.invoke(message)
+                },
+            )
+        }
         // Отладка (#534): разобрать, что пришло в сообщении — только в debug-сборках
         if (BuildConfig.DEBUG) {
             add(

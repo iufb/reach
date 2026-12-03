@@ -53,6 +53,7 @@ fun AiLabScreen(onBack: () -> Unit, viewModel: AiLabViewModel = hiltViewModel())
                     .padding(bottom = 16.dp),
             ) {
                 ModelSection(state, onRefresh = viewModel::refresh, onDownload = viewModel::download)
+                SpeechSection()
                 LogSection(state.log)
                 InputSection(state, viewModel::onInputChange, viewModel::countInputTokens)
                 AiTask.entries.forEach { task ->
@@ -189,5 +190,25 @@ private fun TaskSection(
             chevron = false,
             divider = false,
         )
+    }
+}
+
+/** Расшифровка (#567): какой режим ML Kit выбран на устройстве и его статус. Проверять — кнопкой «→А» в чате. */
+@Composable
+private fun SpeechSection() {
+    val transcriber = io.github.iufb.reach.ai.rememberAiEntryPoint().transcriber()
+    val status by transcriber.status.collectAsStateWithLifecycle()
+    val mode = when (transcriber.mode) {
+        com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions.Mode.MODE_ADVANCED -> "продвинутый (Nano)"
+        com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions.Mode.MODE_BASIC -> "базовый"
+        else -> "—"
+    }
+    GroupedSection(header = "Расшифровка", footer = "Проверка: «→А» на голосовом или кружке в чате") {
+        GroupedCell("Режим", value = mode)
+        GroupedCell("Статус", value = status.toString())
+        if (status == io.github.iufb.reach.ai.ModelStatus.Downloadable || status == io.github.iufb.reach.ai.ModelStatus.Failed) {
+            GroupedCell("Скачать модель распознавания", onClick = transcriber::download, accent = true, chevron = false)
+        }
+        GroupedCell("Проверить снова", onClick = transcriber::refresh, accent = true, chevron = false, divider = false)
     }
 }

@@ -42,6 +42,8 @@ class ChatMenuActions(
     val onSetArchived: (Chat, Boolean) -> Unit,
     val onSetMuteFor: (Chat, Int) -> Unit,
     val onSetUnread: (Chat, Boolean) -> Unit,
+    /** «Пересказать N» (A3, #565); `null` — Пересказ недоступен. */
+    val onRetell: ((Chat) -> Unit)? = null,
 )
 
 /** Варианты «без звука»: подпись и срок в секундах. */
@@ -75,6 +77,13 @@ internal fun ChatMenuSheet(chat: Chat, list: ChatListType, actions: ChatMenuActi
                 )
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            if (actions.onRetell != null && chat.unreadCount >= io.github.iufb.reach.ai.Retell.THRESHOLD) {
+                ChatMenuItem(
+                    stringResource(R.string.ai_retell_offer_short, chat.unreadCount),
+                    painterResource(R.drawable.ic_sparkle),
+                    color = io.github.iufb.reach.ui.theme.ReachTheme.colors.accent,
+                ) { actions.onRetell.invoke(chat) }
+            }
             val pinned = chat.positions[list]?.isPinned == true
             ChatMenuItem(
                 if (pinned) stringResource(R.string.chat_action_unpin) else stringResource(R.string.chat_action_pin),

@@ -346,6 +346,29 @@ fun ChatScreen(
             onDismiss = viewModel::closePollVoters,
         )
     }
+    // AI на устройстве (эпик #562)
+    val chatAi = viewModel.ai
+    val retellOffer by chatAi.visibleRetellOffer.collectAsStateWithLifecycle()
+    val retellState by chatAi.retellController.state.collectAsStateWithLifecycle()
+    val modelNeed by chatAi.modelNeed.collectAsStateWithLifecycle()
+    val canAiEdit by chatAi.canEdit.collectAsStateWithLifecycle()
+    val editProposal by chatAi.proposal.collectAsStateWithLifecycle()
+    val editUndo by chatAi.undo.collectAsStateWithLifecycle()
+    // После Правки — тост с «Вернуть» (общий тост, #574)
+    LaunchedEffect(editUndo) {
+        if (editUndo != null) {
+            toasts.show(
+                ToastData(
+                    resources.getString(R.string.ai_edit_done),
+                    icon = R.drawable.ic_sparkle,
+                    actionLabel = resources.getString(R.string.ai_edit_undo),
+                    onAction = chatAi::undoEdit,
+                ),
+            )
+        }
+    }
+    val canTranscribe by chatAi.canTranscribe.collectAsStateWithLifecycle()
+    val transcripts by chatAi.transcripts.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalMentionHandler provides mentionHandler) {
         ChatContent(
@@ -353,6 +376,9 @@ fun ChatScreen(
             canSendStickers = canSendStickers,
             onSendSticker = viewModel::sendSticker,
             header = header,
+            retellOffer = retellOffer,
+            onRetell = chatAi::startRetell,
+            onDismissRetell = chatAi::dismissRetellOffer,
             onOpenProfile = { chat?.let { onOpenProfile(it.id) } },
             onOpenScheduled = { chat?.let { onOpenScheduled(it.id) } },
             scopeTitle = when (viewModel.scope) {
@@ -445,12 +471,25 @@ fun ChatScreen(
                     onRemoveAttachment = viewModel::removeAttached,
                     drop = mediaDrop,
                     onAttachImages = viewModel::attachImages,
+                    edit = if (canAiEdit) {
+                        ComposerEdit(
+                            proposal = editProposal,
+                            onAction = chatAi::startEdit,
+                            onApply = chatAi::applyEdit,
+                            onCancel = chatAi::cancelEdit,
+                            onRetry = chatAi::retryEdit,
+                        )
+                    } else {
+                        null
+                    },
                 )
             } else {
                 null
             },
             interactions = MessageInteractions(
                 menu = menu,
+                transcripts = transcripts,
+                onTranscribe = if (canTranscribe) ({ message -> chatAi.transcribe(message) }) else null,
                 onOpenAiLab = onOpenAiLab?.let { open ->
                     { message: Message ->
                         val current = chat
@@ -505,6 +544,12 @@ fun ChatScreen(
             recordingOverlay = { composerHeight -> VideoNoteCameraOverlay(camera, composerHeight) },
         )
     }
+    ChatAiSheets(
+        ai = chatAi,
+        retell = retellState,
+        modelNeed = modelNeed,
+        onJump = viewModel::jumpTo,
+    )
     }
 }
 
@@ -540,7 +585,10 @@ private fun ChatContent(
     pinned: PinnedBanner? = null,
     onPinnedClick: () -> Unit = {},
     onNowPlayingClick: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
-    /** Короткое уведомление под шапкой («Переслано в …»); `null` — нет. */
+    /** Плашка «Пересказать N непрочитанных» (#564); `null` — нет. */
+    retellOffer: Int? = null,
+    onRetell: () -> Unit = {},
+    onDismissRetell: () -> Unit = {},
     /** `false` — на вкладке «Стикеры» панели текст об ограничении. */
     canSendStickers: Boolean = true,
     /** Тап по стикеру в панели; `null` — вкладка «Стикеры» с заглушкой (превью). */
@@ -636,6 +684,7 @@ private fun ChatContent(
                     ChatTopBar(chat, header, senders, scopeTitle, onBack, onOpenProfile, onOpenScheduled)
                 }
                 if (pinned != null) PinnedBar(pinned, onPinnedClick)
+                if (retellOffer != null) RetellPill(retellOffer, onRetell, onDismissRetell)
                 NowPlayingBar(onNowPlayingClick)
             }
             recordingOverlay(bottomHeight)
@@ -835,6 +884,10 @@ internal class MessageInteractions(
     val senders: Map<Sender, SenderInfo> = emptyMap(),
     /** Права сервера на правку (свайп вправо, #494). */
     val canEdit: suspend (Message) -> Boolean = { false },
+    /** Расшифровки голосовых и кружков по id файла (#568). */
+    val transcripts: Map<Int, io.github.iufb.reach.ai.Transcript> = emptyMap(),
+    /** «→А» и пункт «Расшифровать»; `null` — Расшифровка недоступна. */
+    val onTranscribe: ((Message) -> Unit)? = null,
     /** «AI-лаборатория» на истории до сообщения (#558, debug); `null` — пункта нет. */
     val onOpenAiLab: ((Message) -> Unit)? = null,
 ) {
@@ -1721,6 +1774,8 @@ private fun MessageContent(
                 onToggle = { interactions.onAudioToggle(message) },
                 onSeek = interactions.onAudioSeek,
                 modifier = Modifier.messageLongPress(message, interactions),
+                transcript = interactions.transcripts[body.voice.file.id],
+                onTranscribe = interactions.onTranscribe?.let { transcribe -> { transcribe(message) } },
             )
             if (!body.caption.isBlank()) RichTextView(body.caption)
         }
@@ -1766,13 +1821,22 @@ private fun MessageContent(
         is MessageBody.VideoNote -> {
             // Тап — в общую очередь с голосовыми (#511): «просмотрено» шлёт плеер при старте
             val press = remember { MutableInteractionSource() }
-            VideoNoteView(
-                body.note,
-                playback = interactions.audio.takeIf { it.track?.messageId == message.id },
-                isViewed = body.isViewed || message.isOutgoing,
-                pressSource = press,
-                modifier = Modifier.messageLongPress(message, interactions, press) { interactions.onAudioToggle(message) },
-            )
+            val noteTranscript = interactions.transcripts[body.note.file.id]
+            Column {
+                VideoNoteView(
+                    body.note,
+                    playback = interactions.audio.takeIf { it.track?.messageId == message.id },
+                    isViewed = body.isViewed || message.isOutgoing,
+                    pressSource = press,
+                    modifier = Modifier.messageLongPress(message, interactions, press) { interactions.onAudioToggle(message) },
+                    transcript = noteTranscript,
+                    onTranscribe = interactions.onTranscribe?.let { transcribe -> { transcribe(message) } },
+                )
+                // Кружок без пузыря: Расшифровка — своим пузырём под ним (F1)
+                if (noteTranscript != null && (noteTranscript.expanded || noteTranscript.running)) {
+                    TranscriptBubble(noteTranscript, message.isOutgoing)
+                }
+            }
         }
         is MessageBody.Sticker -> StickerView(
             body.sticker,

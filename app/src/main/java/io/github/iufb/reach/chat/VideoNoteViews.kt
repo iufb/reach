@@ -96,6 +96,10 @@ internal fun VideoNoteView(
     isViewed: Boolean,
     modifier: Modifier = Modifier,
     pressSource: InteractionSource? = null,
+    /** Расшифровка на устройстве (#568); текст рисует вызывающий под кружком. */
+    transcript: io.github.iufb.reach.ai.Transcript? = null,
+    /** «→А» на кружке; `null` — Расшифровка недоступна. */
+    onTranscribe: (() -> Unit)? = null,
 ) {
     val rules = currentAutoDownloadRules()
     val player = rememberAudioPlayer()
@@ -195,6 +199,11 @@ internal fun VideoNoteView(
         }
         if (!autoPlay && playback == null) {
             DownloadBadge(note.size, onClick = { requested = true })
+        }
+        if (playback == null && onTranscribe != null) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp)) {
+                TranscribeButton(transcript, onClick = onTranscribe, tint = Color.White, background = Color.Black.copy(alpha = 0.5f))
+            }
         }
         // Длительность; во время просмотра — сколько осталось
         val shown = if (playback == null) {
