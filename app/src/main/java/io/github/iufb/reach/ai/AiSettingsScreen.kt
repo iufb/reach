@@ -84,6 +84,18 @@ fun AiSettingsScreen(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltVi
     }
     val hasNano = nano.supported
     var choosingSpeech by remember { mutableStateOf(false) }
+    var choosingEditButton by remember { mutableStateOf(false) }
+    if (choosingEditButton) {
+        ActionSheet(
+            title = stringResource(R.string.ai_settings_edit_button),
+            actions = EditButtonMode.entries.map { mode ->
+                SheetAction(stringResource(mode.title), bold = mode == prefs.editButton) {
+                    viewModel.update { it.copy(editButton = mode) }
+                }
+            },
+            onDismiss = { choosingEditButton = false },
+        )
+    }
     var deletingRequest by remember { mutableStateOf<String?>(null) }
     deletingRequest?.let { request ->
         ActionSheet(
@@ -158,7 +170,19 @@ fun AiSettingsScreen(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltVi
                             }
                         }
                     }
-                    // Свои запросы Правки (#581): сохраняются из предпросмотра, здесь — удалить
+                    // Когда показывать ✦ в поле ввода (#585)
+                    if (hasNano && prefs.edit) {
+                        GroupedSection(header = stringResource(R.string.ai_settings_edit), footer = stringResource(R.string.ai_settings_edit_button_footer)) {
+                            GroupedCell(
+                                stringResource(R.string.ai_settings_edit_button),
+                                onClick = { choosingEditButton = true },
+                                value = stringResource(prefs.editButton.title),
+                                chevron = true,
+                                divider = false,
+                            )
+                        }
+                    }
+                    // Свои запросы Правки (#581, #585): запоминаются, когда их результат применили; здесь — удалить
                     if (hasNano && prefs.edit && prefs.editRequests.isNotEmpty()) {
                         GroupedSection(header = stringResource(R.string.ai_settings_requests), footer = stringResource(R.string.ai_settings_requests_footer)) {
                             prefs.editRequests.forEachIndexed { i, request ->
@@ -216,3 +240,11 @@ private fun ModelCell(title: String, status: ModelStatus, onDownload: () -> Unit
         )
     }
 }
+
+private val EditButtonMode.title: Int
+    get() = when (this) {
+        EditButtonMode.Always -> R.string.ai_edit_button_always
+        EditButtonMode.Short -> R.string.ai_edit_button_short
+        EditButtonMode.Long -> R.string.ai_edit_button_long
+        EditButtonMode.Never -> R.string.ai_edit_button_never
+    }

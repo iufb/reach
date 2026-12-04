@@ -5,6 +5,7 @@ import android.util.Log
 import io.github.iufb.reach.ai.AiSettings
 import io.github.iufb.reach.ai.DraftEdit
 import io.github.iufb.reach.ai.EditAction
+import io.github.iufb.reach.ai.EditButtonMode
 import io.github.iufb.reach.ai.ModelStatus
 import io.github.iufb.reach.ai.OnDeviceAi
 import io.github.iufb.reach.ai.Retell
@@ -17,7 +18,6 @@ import io.github.iufb.reach.chats.MessageBody
 import io.github.iufb.reach.files.FilesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +35,9 @@ data class EditProposal(
     val running: Boolean = true,
     val failed: Boolean = false,
 )
+
+/** Применённая Правка: [original] вернёт ↶, пока в поле [applied]. */
+data class EditUndo(val original: String, val applied: String)
 
 /** Какую шторку скачивания модели показать. */
 enum class ModelNeed { Nano, Speech }
@@ -119,29 +122,48 @@ class ChatAi(
     private val _proposal = MutableStateFlow<EditProposal?>(null)
     val proposal: StateFlow<EditProposal?> = _proposal.asStateFlow()
 
-    private val _undo = MutableStateFlow<String?>(null)
+    private val _undo = MutableStateFlow<EditUndo?>(null)
 
-    /** Черновик до последней Правки, пока висит тост «Вернуть». */
-    val undo: StateFlow<String?> = _undo.asStateFlow()
+    /** Последняя применённая Правка: пока в поле её текст, на месте ✦ стоит ↶ (#585). */
+    val undo: StateFlow<EditUndo?> = _undo.asStateFlow()
+
+    /** Готовые результаты по действиям для одного исходного черновика (#585). */
+    private var cacheDraft: String? = null
+    private val cache = HashMap<EditAction, String>()
 
     private var editJob: Job? = null
-    private var undoJob: Job? = null
 
-    fun startEdit(action: EditAction) {
+    /**
+     * Правка исходного черновика действием [action] (#585): уже полученный результат — сразу из кэша,
+     * [another] — «Ещё вариант», новая генерация вместо кэша.
+     */
+    fun startEdit(action: EditAction, another: Boolean = false) {
         val draft = draftText()
         if (draft.isBlank()) return
+        if (cacheDraft != draft) {
+            cacheDraft = draft
+            cache.clear()
+        }
+        editJob?.cancel()
+        val cached = cache[action]
+        if (cached != null && !another) {
+            _proposal.value = EditProposal(action, draft, cached, running = false)
+            return
+        }
         if (onDevice.status.value != ModelStatus.Ready) {
+            _proposal.value = null
             _modelNeed.value = ModelNeed.Nano
             return
         }
-        editJob?.cancel()
         _proposal.value = EditProposal(action, draft)
         editJob = scope.launch {
             try {
-                draftEdit.run(action, draft).collect { text ->
+                draftEdit.run(action, draft, another).collect { text ->
                     _proposal.value = _proposal.value?.copy(text = DraftEdit.clean(text, draft))
                 }
-                _proposal.value = _proposal.value?.let { it.copy(running = false, failed = it.text.isBlank()) }
+                val done = _proposal.value?.let { it.copy(running = false, failed = it.text.isBlank()) }
+                _proposal.value = done
+                if (done != null && !done.failed) cache[action] = done.text
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.w(TAG, "edit failed: ${OnDeviceAi.describe(e)}", e)
@@ -150,14 +172,17 @@ class ChatAi(
         }
     }
 
-    /** Сохранённые свои запросы Правки (#581). */
+    /** Свои запросы Правки (#581): применённые, последний первым. */
     val editRequests: StateFlow<List<String>> = settings.state.map { it.editRequests }
         .stateIn(scope, SharingStarted.Eagerly, settings.state.value.editRequests)
 
-    fun saveEditRequest(request: String) = settings.saveEditRequest(request)
+    /** Когда показывать ✦ (#585). */
+    val editButton: StateFlow<EditButtonMode> = settings.state.map { it.editButton }
+        .stateIn(scope, SharingStarted.Eagerly, settings.state.value.editButton)
 
-    fun retryEdit() {
-        _proposal.value?.let { startEdit(it.action) }
+    /** ↻ и «Повторить»: новый вариант того же действия. */
+    fun anotherEdit() {
+        _proposal.value?.let { startEdit(it.action, another = true) }
     }
 
     fun cancelEdit() {
@@ -165,23 +190,26 @@ class ChatAi(
         _proposal.value = null
     }
 
+    /** Пользователь сам изменил черновик: предпросмотр устарел, ↶ больше не нужна. */
+    fun onDraftTyped() {
+        cancelEdit()
+        _undo.value = null
+    }
+
     fun applyEdit() {
         val p = _proposal.value ?: return
         if (p.running || p.text.isBlank()) return
         _proposal.value = null
         setDraft(p.text)
-        _undo.value = p.original
-        undoJob?.cancel()
-        undoJob = scope.launch {
-            delay(UNDO_MS)
-            _undo.value = null
-        }
+        _undo.value = EditUndo(original = p.original, applied = p.text)
+        // Свой запрос, результат которого применили, запоминаем — он встанет первым в ленте
+        (p.action as? EditAction.Custom)?.let { settings.saveEditRequest(it.request) }
     }
 
     fun undoEdit() {
-        val original = _undo.value ?: return
+        val undo = _undo.value ?: return
         _undo.value = null
-        setDraft(original)
+        setDraft(undo.original)
     }
 
     // ---- Расшифровка (#568)
@@ -251,7 +279,6 @@ class ChatAi(
 
     private companion object {
         const val TAG = "ChatAi"
-        const val UNDO_MS = 5_000L
 
         /** Сколько было непрочитанных, когда плашку закрыли; по чатам, пока открыто приложение. */
         val dismissedAt = ConcurrentHashMap<Long, Int>()

@@ -47,12 +47,18 @@ sealed interface EditAction {
 /** Правка черновика на устройстве (#566, ADR-0018). */
 class DraftEdit @Inject constructor(private val ai: OnDeviceAi) {
 
-    /** Предложенный текст по мере генерации. */
-    fun run(action: EditAction, draft: String): Flow<String> = ai.generate(action.prompt(draft))
+    /**
+     * Предложенный текст по мере генерации. [another] — «Ещё вариант» (#585): температура выше, чтобы ответ
+     * отличался от прошлого.
+     */
+    fun run(action: EditAction, draft: String, another: Boolean = false): Flow<String> =
+        ai.generate(action.prompt(draft), temperature = if (another) ANOTHER_TEMPERATURE else OnDeviceAi.TEMPERATURE)
 
     companion object {
-        /** С какого числа букв показываем ✦ в поле ввода (#582). */
+        /** С какого числа букв показываем ✦ в поле ввода по умолчанию (#582). */
         const val MIN_LETTERS = 8
+
+        private const val ANOTHER_TEMPERATURE = 0.8f
 
         private val LINK = Regex("""(?i)(?:https?://|www\.)\S+|\S+\.(?:com|ru|org|net|io|me|app|dev|kz|ua|by)(?:/\S*)?""")
         private val COMMAND = Regex("""^/\w+(?:@\w+)?$""")
@@ -61,10 +67,10 @@ class DraftEdit @Inject constructor(private val ai: OnDeviceAi) {
          * Есть ли в черновике что править (#582): буквы, а не слова — «приветкакдела» тоже текст, а эмодзи,
          * ссылки и команды бота (`/start`) не в счёт.
          */
-        fun editable(text: String): Boolean {
+        fun editable(text: String, minLetters: Int = MIN_LETTERS): Boolean {
             val t = text.trim()
             if (COMMAND.matches(t)) return false
-            return LINK.replace(t, " ").count { it.isLetter() } >= MIN_LETTERS
+            return LINK.replace(t, " ").count { it.isLetter() } >= minLetters
         }
 
         /**
