@@ -176,9 +176,9 @@ class OnDeviceAi @Inject constructor(
         context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: false
 
     /** Ответ модели по мере генерации: каждый элемент — весь текст на этот момент. */
-    fun generate(prompt: String, maxOutputTokens: Int = MAX_OUTPUT_TOKENS): Flow<String> = flow {
+    fun generate(prompt: String, maxOutputTokens: Int = MAX_OUTPUT_TOKENS, temperature: Float = TEMPERATURE): Flow<String> = flow {
         val request = generateContentRequest(TextPart(prompt)) {
-            temperature = 0.2f
+            this.temperature = temperature
             topK = 16
             this.maxOutputTokens = maxOutputTokens
         }
@@ -203,6 +203,9 @@ class OnDeviceAi @Inject constructor(
         private const val TAG = "OnDeviceAi"
         private const val POLL_MS = 5_000L
         const val MAX_OUTPUT_TOKENS = 512
+
+        /** Обычная температура: ответы ближе к тексту и стабильнее. */
+        const val TEMPERATURE = 0.2f
         private const val DEFAULT_TOKEN_LIMIT = 4000
 
         fun describe(e: Throwable): String = when (e) {

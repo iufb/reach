@@ -334,14 +334,56 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
     val selection = field.selection
     val showMentions = token != null && state.mentionSuggestions.isNotEmpty()
     val colors = ReachTheme.colors
-    var editMenu by remember { mutableStateOf(false) }
+    // Лента действий Правки (#585): открывается ✦ или пунктом меню «Отправить»
+    var editStrip by remember { mutableStateOf(false) }
+    var customRequest by remember { mutableStateOf(false) }
     val edit = state.edit
     val proposal = edit?.proposal
+    val fieldBlank = field.text.isBlank()
+    LaunchedEffect(fieldBlank, edit == null) {
+        // Черновик отправили или стёрли — лента больше не нужна
+        if (fieldBlank || edit == null) {
+            editStrip = false
+            customRequest = false
+        }
+    }
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-            if (edit != null && proposal != null) {
+            if (edit != null && (editStrip || proposal != null)) {
                 Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).glass(RoundedCornerShape(EXTRAS_CORNER))) {
-                    EditPreview(proposal, edit)
+                    if (editStrip) {
+                        if (customRequest) {
+                            CustomRequestField(
+                                onRequest = { request ->
+                                    customRequest = false
+                                    edit.onAction(EditAction.Custom(request))
+                                    runCatching { focusRequester.requestFocus() }
+                                },
+                                onClose = {
+                                    customRequest = false
+                                    runCatching { focusRequester.requestFocus() }
+                                },
+                            )
+                        } else {
+                            EditStrip(edit.requests, selected = proposal?.action, onAction = edit.onAction, onCustom = { customRequest = true })
+                        }
+                    }
+                    if (proposal != null) {
+                        EditPreview(
+                            proposal,
+                            edit,
+                            onCancel = {
+                                edit.onCancel()
+                                editStrip = false
+                                customRequest = false
+                            },
+                            onApply = {
+                                edit.onApply()
+                                editStrip = false
+                                customRequest = false
+                            },
+                        )
+                    }
                 }
             }
             if (showMentions || !selection.collapsed) {
@@ -418,6 +460,8 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     value = field,
                                     onValueChange = {
                                         if (it.text != field.text) {
+                                            // Свой ввод: открытый предпросмотр устарел, ↶ больше не нужна (#585)
+                                            if (edit != null && (edit.proposal != null || edit.undo != null)) edit.onTyped()
                                             sentTexts.addLast(it.text)
                                             if (sentTexts.size > MAX_SENT_TEXTS) sentTexts.removeFirst()
                                             state.onDraftChange(it.text)
@@ -458,23 +502,34 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                     },
                                 )
                                 Row(Modifier.padding(end = 4.dp, bottom = (PillHeight - FIELD_ICON) / 2)) {
-                                    // ✦ Правки (E1, #582): есть что править — после паузы в наборе, плавно
-                                    val editable = edit != null && DraftEdit.editable(field.text)
+                                    // ✦ Правки (E1, #582, #585): есть что править — по настройке, обычно после паузы в
+                                    // наборе; после «Заменить» на её месте ↶, пока в поле текст Правки
+                                    val undo = edit?.undo?.takeIf { it.applied == field.text }
+                                    val mode = edit?.buttonMode
+                                    val editable = mode != null && DraftEdit.editable(field.text, mode.minLetters)
                                     var showEdit by remember { mutableStateOf(false) }
                                     LaunchedEffect(editable, field.text) {
                                         if (!editable) {
                                             showEdit = false
                                         } else if (!showEdit) {
-                                            delay(EDIT_BUTTON_DELAY_MS)
+                                            if (mode?.waitForPause == true) delay(EDIT_BUTTON_DELAY_MS)
                                             showEdit = true
                                         }
                                     }
                                     AnimatedVisibility(
-                                        visible = showEdit,
+                                        visible = undo != null || showEdit || editStrip,
                                         enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
                                         exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
                                     ) {
-                                        EditButton { editMenu = true }
+                                        if (undo != null && edit != null) {
+                                            UndoEditButton(edit.onUndo)
+                                        } else {
+                                            EditButton(active = editStrip) {
+                                                editStrip = !editStrip
+                                                customRequest = false
+                                                if (!editStrip) edit?.onCancel()
+                                            }
+                                        }
                                     }
                                     state.silent?.let { silent -> SilentToggle(silent, state.onToggleSilent) }
                                     EmojiToggle(emoji.open, stickers = emoji.tab == PanelTab.Stickers) {
@@ -546,8 +601,13 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                             onClick = state.onSend,
                             // Меню — только для набранного текста, не для правки
                             menu = state.sendMenu?.takeIf { state.editing == null && canSend },
-                            onEditFix = edit?.let { e -> { e.onAction(EditAction.Fix) } },
-                            onRewrite = edit?.let { { editMenu = true } },
+                            onEditFix = edit?.let { e ->
+                                {
+                                    editStrip = true
+                                    e.onAction(EditAction.Fix)
+                                }
+                            },
+                            onRewrite = edit?.let { { editStrip = true } },
                             // Уходящая кнопка (текст стёрли) гаснет синей, а не серой «выключенной»
                             keepAccent = transition.targetState == EnterExitState.PostExit,
                         )
@@ -555,21 +615,6 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                 }
             }
         }
-    }
-    var customRequest by remember { mutableStateOf(false) }
-    if (editMenu && edit != null) {
-        EditMenu(
-            requests = edit.requests,
-            onAction = edit.onAction,
-            onCustom = { customRequest = true },
-            onDismiss = { editMenu = false },
-        )
-    }
-    if (customRequest && edit != null) {
-        CustomRequestSheet(
-            onRequest = { customRequest = false; edit.onAction(EditAction.Custom(it)) },
-            onDismiss = { customRequest = false },
-        )
     }
     linkFor?.let { range ->
         LinkDialog(

@@ -1,9 +1,22 @@
 package io.github.iufb.reach.chat
 
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.iufb.reach.ai.normalizeRequest
-import io.github.iufb.reach.ui.components.TextInputSheet
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import io.github.iufb.reach.ai.EditButtonMode
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,8 +64,6 @@ import io.github.iufb.reach.ai.RetellSheet
 import io.github.iufb.reach.ai.RetellState
 import io.github.iufb.reach.ai.Transcript
 import io.github.iufb.reach.ai.wordDiff
-import io.github.iufb.reach.ui.components.ActionSheet
-import io.github.iufb.reach.ui.components.SheetAction
 import io.github.iufb.reach.ui.theme.ReachTheme
 
 /** Плашка «✦ Пересказать N непрочитанных» под шапкой (A1, #564). */
@@ -119,19 +130,24 @@ internal fun ChatAiSheets(ai: ChatAi, retell: RetellState?, modelNeed: ModelNeed
     }
 }
 
-/** Правка в поле ввода (#566): ✦, меню действий и предпросмотр. */
+/** Правка в поле ввода (#566, #585): ✦, лента действий, предпросмотр и ↶. */
 internal class ComposerEdit(
     val proposal: EditProposal?,
     val onAction: (EditAction) -> Unit,
     val onApply: () -> Unit,
     val onCancel: () -> Unit,
-    val onRetry: () -> Unit,
-    /** Сохранённые свои запросы (#581) — в меню под готовыми. */
+    /** ↻ и «Повторить»: новый вариант того же действия. */
+    val onAnother: () -> Unit,
+    /** Пользователь сам изменил текст поля. */
+    val onTyped: () -> Unit,
+    /** Свои запросы (#581) — в ленте после готовых действий. */
     val requests: List<String> = emptyList(),
-    val onSaveRequest: (String) -> Unit = {},
+    val buttonMode: EditButtonMode = EditButtonMode.Short,
+    val undo: EditUndo? = null,
+    val onUndo: () -> Unit = {},
 )
 
-/** Название действия: в меню и в шапке предпросмотра; свой запрос — его текстом. */
+/** Название действия: в ленте и в шапке предпросмотра; свой запрос — его текстом. */
 @Composable
 internal fun EditAction.title(): String = when (this) {
     EditAction.Fix -> stringResource(R.string.ai_edit_fix)
@@ -141,51 +157,153 @@ internal fun EditAction.title(): String = when (this) {
     is EditAction.Custom -> request
 }
 
-/** Меню Правки (C1): готовые действия, сохранённые свои запросы (#581) и «Свой запрос…». */
+/**
+ * Лента действий Правки над полем (#585): готовые, свои запросы (последний применённый первым) и «＋ Свой».
+ * Одно нажатие — Правка; выбранное сейчас действие подсвечено.
+ */
 @Composable
-internal fun EditMenu(requests: List<String>, onAction: (EditAction) -> Unit, onCustom: () -> Unit, onDismiss: () -> Unit) {
-    val actions = EditAction.presets + requests.map { EditAction.Custom(it) }
-    ActionSheet(
-        actions = actions.map { action -> SheetAction(action.title()) { onAction(action) } } +
-            SheetAction(stringResource(R.string.ai_edit_custom), onClick = onCustom),
-        onDismiss = onDismiss,
-        title = stringResource(R.string.ai_edit_title),
-    )
+internal fun EditStrip(requests: List<String>, selected: EditAction?, onAction: (EditAction) -> Unit, onCustom: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        (EditAction.presets + requests.map { EditAction.Custom(it) }).forEach { action ->
+            EditChip(action.title().ellipsize(CHIP_CHARS), selected = action == selected) { onAction(action) }
+        }
+        EditChip(stringResource(R.string.ai_edit_custom), selected = false, onClick = onCustom)
+    }
 }
 
-/** Свой запрос Правки (#581): одна строка указанием для модели. */
 @Composable
-internal fun CustomRequestSheet(onRequest: (String) -> Unit, onDismiss: () -> Unit) {
-    TextInputSheet(
-        title = stringResource(R.string.ai_edit_custom_title),
-        initial = "",
-        placeholder = stringResource(R.string.ai_edit_custom_placeholder),
-        onSave = { text -> normalizeRequest(text).takeIf { it.isNotEmpty() }?.let(onRequest) ?: onDismiss() },
-        onDismiss = onDismiss,
-        maxLength = EditAction.MAX_REQUEST,
-        footer = stringResource(R.string.ai_edit_custom_footer),
-    )
+private fun EditChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = ReachTheme.colors
+    Box(
+        Modifier
+            .height(32.dp)
+            .clip(CircleShape)
+            .background(if (selected) colors.accent else colors.fill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (selected) colors.onAccent else colors.label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+        )
+    }
 }
 
-/** Серая ✦ в поле ввода, как кнопка эмодзи (E1). */
+private fun String.ellipsize(max: Int): String = if (length <= max) this else take(max - 1).trimEnd() + "…"
+
+/** Свой запрос (#585): однострочное поле на месте ленты, ✦ — переписать. */
 @Composable
-internal fun EditButton(onClick: () -> Unit) {
+internal fun CustomRequestField(onRequest: (String) -> Unit, onClose: () -> Unit) {
+    val colors = ReachTheme.colors
+    var text by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val submit = {
+        val request = normalizeRequest(text)
+        if (request.isNotEmpty()) onRequest(request)
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.ai_edit_custom_close),
+                tint = colors.secondaryLabel,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it.replace('\n', ' ').take(EditAction.MAX_REQUEST) },
+            modifier = Modifier.weight(1f).focusRequester(focus).padding(horizontal = 4.dp),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.label),
+            cursorBrush = SolidColor(colors.accent),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            decorationBox = { inner ->
+                Box {
+                    if (text.isEmpty()) {
+                        Text(
+                            stringResource(R.string.ai_edit_custom_placeholder),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.tertiaryLabel,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        val enabled = text.isNotBlank()
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(if (enabled) colors.accent else colors.fill)
+                .clickable(enabled = enabled, onClick = submit),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_sparkle),
+                contentDescription = stringResource(R.string.ai_edit_custom_send),
+                tint = if (enabled) colors.onAccent else colors.tertiaryLabel,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** Серая ✦ в поле ввода, как кнопка эмодзи (E1); у открытой ленты — синяя. */
+@Composable
+internal fun EditButton(active: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(
             painterResource(R.drawable.ic_sparkle),
             contentDescription = stringResource(R.string.ai_edit_title),
-            tint = ReachTheme.colors.secondaryLabel,
+            tint = if (active) ReachTheme.colors.accent else ReachTheme.colors.secondaryLabel,
             modifier = Modifier.size(22.dp),
         )
     }
 }
 
+/** ↶ на месте ✦ после «Заменить» (#585): вернуть черновик до Правки. */
+@Composable
+internal fun UndoEditButton(onClick: () -> Unit) {
+    Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(
+            painterResource(R.drawable.ic_undo),
+            contentDescription = stringResource(R.string.ai_edit_undo),
+            tint = ReachTheme.colors.accent,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/** Длинный свой запрос в чипе обрезаем: полный текст — в шапке предпросмотра. */
+private const val CHIP_CHARS = 24
+
 /**
  * Предпросмотр Правки над полем ввода (C2): пока модель думает — пульсирующий черновик, потом результат
- * с подсвеченными изменениями и «Отмена» / «Заменить».
+ * с подсвеченными изменениями, ↻ «Ещё вариант» (#585) и «Отмена» / «Заменить».
  */
 @Composable
-internal fun EditPreview(proposal: EditProposal, edit: ComposerEdit) {
+internal fun EditPreview(proposal: EditProposal, edit: ComposerEdit, onCancel: () -> Unit, onApply: () -> Unit) {
     val colors = ReachTheme.colors
     val pulse = rememberInfiniteTransition(label = "edit")
     val alpha by pulse.animateFloat(0.35f, 0.8f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "alpha")
@@ -201,16 +319,19 @@ internal fun EditPreview(proposal: EditProposal, edit: ComposerEdit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // Удачный свой запрос — сохранить в меню ✦ (#581)
-            val custom = proposal.action as? EditAction.Custom
-            if (custom != null && custom.request !in edit.requests) {
-                Spacer(Modifier.weight(1f))
-                Text(
-                    stringResource(R.string.ai_edit_save_request),
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { edit.onSaveRequest(custom.request) }.padding(horizontal = 4.dp),
-                    color = colors.accent,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+            // «Ещё вариант» того же действия (#585)
+            if (!proposal.running && !proposal.failed) {
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).clickable(onClick = edit.onAnother),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_rotate),
+                        contentDescription = stringResource(R.string.ai_edit_again),
+                        tint = colors.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
         val textStyle = MaterialTheme.typography.bodyLarge
@@ -243,15 +364,15 @@ internal fun EditPreview(proposal: EditProposal, edit: ComposerEdit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PreviewButton(stringResource(R.string.ai_cancel), primary = false, onClick = edit.onCancel, modifier = Modifier.weight(1f))
+            PreviewButton(stringResource(R.string.ai_cancel), primary = false, onClick = onCancel, modifier = Modifier.weight(1f))
             if (proposal.failed) {
-                PreviewButton(stringResource(R.string.ai_retry), primary = true, onClick = edit.onRetry, modifier = Modifier.weight(1f))
+                PreviewButton(stringResource(R.string.ai_retry), primary = true, onClick = edit.onAnother, modifier = Modifier.weight(1f))
             } else {
                 PreviewButton(
                     stringResource(R.string.ai_edit_apply),
                     primary = true,
                     enabled = !proposal.running && proposal.text.isNotBlank(),
-                    onClick = edit.onApply,
+                    onClick = onApply,
                     modifier = Modifier.weight(1f),
                 )
             }

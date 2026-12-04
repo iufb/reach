@@ -51,6 +51,16 @@ class AiTextTest {
 
     // ---- #581: свой запрос
 
+    @Test fun editButtonModesSetThreshold() {
+        // «Сразу» — с первой буквы, «С длинного текста» — 30 букв, «Не показывать» — никогда (#585)
+        assertTrue(DraftEdit.editable("да", EditButtonMode.Always.minLetters))
+        assertFalse(DraftEdit.editable("😂", EditButtonMode.Always.minLetters))
+        assertFalse(DraftEdit.editable("буду через час", EditButtonMode.Long.minLetters))
+        assertTrue(DraftEdit.editable("буду через час, только захвачу документы", EditButtonMode.Long.minLetters))
+        assertFalse(DraftEdit.editable("очень длинный черновик сообщения ".repeat(10), EditButtonMode.Never.minLetters))
+        assertEquals(DraftEdit.MIN_LETTERS, EditButtonMode.Short.minLetters)
+    }
+
     @Test fun customPromptCarriesRequest() {
         val prompt = EditAction.Custom("с юмором").prompt("буду через час")
         assertTrue(prompt.contains("«с юмором»"))

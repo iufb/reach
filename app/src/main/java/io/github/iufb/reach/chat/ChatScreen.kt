@@ -355,19 +355,7 @@ fun ChatScreen(
     val editProposal by chatAi.proposal.collectAsStateWithLifecycle()
     val editUndo by chatAi.undo.collectAsStateWithLifecycle()
     val editRequests by chatAi.editRequests.collectAsStateWithLifecycle()
-    // После Правки — тост с «Вернуть» (общий тост, #574)
-    LaunchedEffect(editUndo) {
-        if (editUndo != null) {
-            toasts.show(
-                ToastData(
-                    resources.getString(R.string.ai_edit_done),
-                    icon = R.drawable.ic_sparkle,
-                    actionLabel = resources.getString(R.string.ai_edit_undo),
-                    onAction = chatAi::undoEdit,
-                ),
-            )
-        }
-    }
+    val editButton by chatAi.editButton.collectAsStateWithLifecycle()
     val canTranscribe by chatAi.canTranscribe.collectAsStateWithLifecycle()
     val transcripts by chatAi.transcripts.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
@@ -478,9 +466,12 @@ fun ChatScreen(
                             onAction = chatAi::startEdit,
                             onApply = chatAi::applyEdit,
                             onCancel = chatAi::cancelEdit,
-                            onRetry = chatAi::retryEdit,
+                            onAnother = chatAi::anotherEdit,
+                            onTyped = chatAi::onDraftTyped,
                             requests = editRequests,
-                            onSaveRequest = chatAi::saveEditRequest,
+                            buttonMode = editButton,
+                            undo = editUndo,
+                            onUndo = chatAi::undoEdit,
                         )
                     } else {
                         null

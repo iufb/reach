@@ -26,6 +26,8 @@ data class AiPrefs(
     val retellLanguage: AiLanguage? = null,
     /** Сохранённые свои запросы Правки (#581) — в меню ✦ под готовыми. */
     val editRequests: List<String> = emptyList(),
+    /** Когда показывать ✦ в поле ввода (#585). */
+    val editButton: EditButtonMode = EditButtonMode.Short,
 ) {
     val speech get() = speechLanguage ?: AiLanguage.default()
     val retellIn get() = retellLanguage ?: AiLanguage.default()
@@ -44,7 +46,7 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
     private val _state = MutableStateFlow(read())
     val state: StateFlow<AiPrefs> = _state.asStateFlow()
 
-    /** Сохранить свой запрос Правки (#581): в начало списка, без повторов. */
+    /** Запомнить применённый свой запрос Правки (#581, #585): в начало списка, без повторов. */
     fun saveEditRequest(request: String) {
         val r = normalizeRequest(request)
         if (r.isEmpty()) return
@@ -68,6 +70,7 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
             .putString(KEY_SPEECH_LANGUAGE, p.speechLanguage?.tag)
             .putString(KEY_RETELL_LANGUAGE, p.retellLanguage?.tag)
             .putString(KEY_EDIT_REQUESTS, p.editRequests.joinToString(REQUEST_SEPARATOR))
+            .putString(KEY_EDIT_BUTTON, p.editButton.name)
             .apply()
     }
 
@@ -83,6 +86,7 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
             speechLanguage = AiLanguage.of(prefs.getString(KEY_SPEECH_LANGUAGE, null)),
             retellLanguage = AiLanguage.of(prefs.getString(KEY_RETELL_LANGUAGE, null)),
             editRequests = prefs.getString(KEY_EDIT_REQUESTS, null).orEmpty().split(REQUEST_SEPARATOR).filter { it.isNotBlank() },
+            editButton = EditButtonMode.entries.find { it.name == prefs.getString(KEY_EDIT_BUTTON, null) } ?: d.editButton,
         )
     }
 
@@ -97,6 +101,7 @@ class AiSettings @Inject constructor(@ApplicationContext context: Context) {
         const val KEY_SPEECH_LANGUAGE = "speech_language"
         const val KEY_RETELL_LANGUAGE = "retell_language"
         const val KEY_EDIT_REQUESTS = "edit_requests"
+        const val KEY_EDIT_BUTTON = "edit_button"
         // Запрос однострочный — разделитель, которого в нём не бывает
         const val REQUEST_SEPARATOR = "\n"
     }
@@ -107,3 +112,14 @@ fun normalizeRequest(request: String): String = request.replace(Regex("\\s+"), "
 
 /** Сколько своих запросов храним: меню ✦ не должно расти бесконечно. */
 const val MAX_EDIT_REQUESTS = 8
+
+/**
+ * Когда в поле ввода появляется ✦ Правки (#585): с какого числа букв и ждать ли паузы в наборе.
+ * [Never] — ✦ нет, Правка только из меню «Отправить».
+ */
+enum class EditButtonMode(val minLetters: Int, val waitForPause: Boolean) {
+    Always(minLetters = 1, waitForPause = false),
+    Short(minLetters = 8, waitForPause = true),
+    Long(minLetters = 30, waitForPause = true),
+    Never(minLetters = Int.MAX_VALUE, waitForPause = false),
+}
