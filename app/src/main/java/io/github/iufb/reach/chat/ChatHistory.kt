@@ -225,7 +225,7 @@ class ChatHistory(
                 is TdApi.UpdateMessageInteractionInfo -> if (update.chatId == chatId) {
                     val info = update.interactionInfo
                     val views = info?.viewCount ?: 0
-                    val reactions = info.toReactions()
+                    val reactions = info.toReactions(chatId)
                     val replies = info?.replyInfo
                     edit(update.messageId) {
                         copy(

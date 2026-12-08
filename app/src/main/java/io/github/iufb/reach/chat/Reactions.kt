@@ -1,12 +1,18 @@
 package io.github.iufb.reach.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.compositeOver
+import io.github.iufb.reach.ui.components.Avatar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,36 +56,85 @@ internal fun ReactionChips(
     if (reactions.isEmpty()) return
     FlowRow(
         modifier = modifier.padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
+        verticalArrangement = Arrangement.spacedBy(CHIP_SPACING),
     ) {
-        reactions.forEach { reaction -> ReactionChip(reaction, onClick) }
+        ReactionChipList(reactions, onClick)
     }
 }
 
+/** Чипы подряд, без раскладки: её задаёт родитель ([ReactionsWithMeta] или [ReactionChips]). */
+@Composable
+internal fun ReactionChipList(reactions: List<Reaction>, onClick: ((ReactionKey) -> Unit)?) {
+    reactions.forEach { reaction -> ReactionChip(reaction, onClick) }
+}
+
+/** Отправители сообщений чата: аватарки в чипах реакций (#588). */
+internal val LocalReactionSenders = compositionLocalOf<Map<Sender, SenderInfo>> { emptyMap() }
+
+/**
+ * Чип как в Telegram iOS (#588): невыбранный — подложка цветом акцента пузыря (синим во входящих,
+ * цветом меты в исходящих), выбранный — залит им. Когда все поставившие известны (личка, малая
+ * группа), справа их аватарки, иначе число.
+ */
 @Composable
 private fun ReactionChip(reaction: Reaction, onClick: ((ReactionKey) -> Unit)?) {
-    val colors = MaterialTheme.colorScheme
-    val background = if (reaction.isChosen) colors.primary else colors.primary.copy(alpha = 0.12f)
-    val content = if (reaction.isChosen) colors.onPrimary else colors.primary
+    val style = bubbleStyle()
+    val background = if (reaction.isChosen) style.accent else style.accent.copy(alpha = UNCHOSEN_ALPHA)
+    val content = if (reaction.isChosen) style.onAccent else style.accent
+    val avatars = reaction.showsSenders
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .height(CHIP_HEIGHT)
+            .clip(CircleShape)
             .background(background)
             .then(if (onClick != null) Modifier.clickable { onClick(reaction.key) } else Modifier)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(start = 6.dp, end = if (avatars) 3.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChipIcon(reaction)
-        Text(
-            formatCount(reaction.count),
-            modifier = Modifier.padding(start = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = content,
-        )
+        Spacer(Modifier.width(4.dp))
+        if (avatars) {
+            // Кольцо цветом подложки, сведённой с пузырём, — аватарки «вырезаны» друг из друга
+            SenderAvatars(reaction.recentSenders, ring = background.compositeOver(style.background))
+        } else {
+            Text(
+                formatCount(reaction.count),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = content,
+            )
+        }
     }
 }
+
+/** До трёх аватарок внахлёст, последняя поставившая сверху. */
+@Composable
+private fun SenderAvatars(senders: List<Sender>, ring: Color) {
+    val known = LocalReactionSenders.current
+    Box {
+        senders.take(MAX_AVATARS).forEachIndexed { i, sender ->
+            val info = known[sender]
+            Avatar(
+                info?.name.orEmpty(),
+                info?.photo,
+                info?.accentColorId ?: 0,
+                modifier = Modifier
+                    .padding(start = (AVATAR_SIZE - AVATAR_OVERLAP) * i)
+                    .border(AVATAR_RING, ring, CircleShape),
+                size = AVATAR_SIZE,
+            )
+        }
+    }
+}
+
+private val CHIP_HEIGHT = 28.dp
+private val CHIP_SPACING = 4.dp
+private val AVATAR_SIZE = 22.dp
+private val AVATAR_OVERLAP = 6.dp
+private val AVATAR_RING = 1.5.dp
+private const val MAX_AVATARS = 3
+private const val UNCHOSEN_ALPHA = 0.14f
 
 /** Эмодзи реакции; кастомные эмодзи и звёзды пока заглушкой (PRODUCT.md §4.5, v0.6). */
 internal fun reactionSymbol(key: ReactionKey): String = when (key) {
@@ -143,11 +198,13 @@ private fun ChipIcon(reaction: Reaction) {
             }
             LottieAnimation(composition, progress = { animatable.progress }, modifier = Modifier.requiredSize(32.dp))
         } else {
-            Text(reactionSymbol(reaction.key), style = MaterialTheme.typography.bodyMedium)
+            Text(reactionSymbol(reaction.key), fontSize = CHIP_EMOJI_SIZE)
         }
     }
     LaunchedEffect(plays) { if (plays > 0) playing = true }
 }
+
+private val CHIP_EMOJI_SIZE = 16.sp
 
 /** Значок в меню: анимация появления один раз, дальше — её последний кадр; без анимации — эмодзи. */
 @Composable
