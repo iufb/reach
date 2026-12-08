@@ -48,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -105,7 +106,9 @@ import io.github.iufb.reach.ui.components.glass
 import io.github.iufb.reach.ui.components.glassSource
 import io.github.iufb.reach.ui.theme.CellIconColors
 import io.github.iufb.reach.ui.theme.ReachTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 /** Подтверждение в листе: выйти из группы, удалить её, заблокировать пользователя. */
@@ -245,6 +248,11 @@ fun ProfileScreen(
             selection = null
             selectedName = tab.name
             scope.launch {
+                // Раздел ещё не загружен — прокручивать некуда: ждём первую страницу и кадр с ней
+                withTimeoutOrNull(SECTION_LOAD_WAIT_MS) {
+                    gallery.pages.first { it[tab]?.messages?.isNotEmpty() == true || it[tab]?.reachedEnd == true }
+                }
+                withFrameNanos { }
                 val saved = scrollMemory[tab]
                 when {
                     saved != null && wasPinned -> grid.scrollToItem(saved.first, saved.second)
@@ -749,6 +757,7 @@ private const val MEDIA_COLUMNS_DENSE = 5
 private const val TITLE_FADE_MS = 180
 /** Какая доля шапки ушла под бар, чтобы в нём проявился компактный заголовок. */
 private const val COLLAPSE_FRACTION = 0.6f
+private const val SECTION_LOAD_WAIT_MS = 3_000L
 private const val PINCH_IN = 1.25f
 private const val PINCH_OUT = 0.8f
 private val SWIPE_THRESHOLD = 72.dp
