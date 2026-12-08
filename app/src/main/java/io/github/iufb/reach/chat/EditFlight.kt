@@ -3,7 +3,6 @@ package io.github.iufb.reach.chat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,18 +18,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
- * Полёт текста из пузыря в поле ввода при правке свайпом (#496). Копия первой строки летит с места
- * пузыря к тексту поля; само поле в это время прячет свой текст ([hidesField]).
+ * Полёт текста из пузыря в поле ввода при правке свайпом (#496). Копия текста летит с места пузыря
+ * к тексту поля и по пути сужается или расширяется от ширины пузыря до ширины поля; само поле в это
+ * время прячет свой текст ([hidesField]). Длинное сообщение летит целиком, сколько строк покажет
+ * поле (#590), — поле при этом раскрывается пружиной ([editResize]).
  *
  * Поле может двигаться во время полёта (раскрывается плашка, поднимается клавиатура), поэтому цель
  * берётся из [field] каждый кадр.
@@ -41,6 +44,8 @@ internal class EditFlight(private val scope: CoroutineScope) {
         private set
     internal val progress = Animatable(0f)
     internal var start = Offset.Zero
+    /** Ширина текста в пузыре — с неё полёт начинается. */
+    internal var startWidth = 0
     internal var width = 0
     /** Слой полёта: координаты, в которых считаются начало и цель. */
     internal var overlay: LayoutCoordinates? = null
@@ -55,8 +60,9 @@ internal class EditFlight(private val scope: CoroutineScope) {
         val overlay = overlay?.takeIf { it.isAttached } ?: return
         val field = field?.takeIf { it.isAttached } ?: return
         if (from == null || !from.isAttached) return
-        val line = message.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return
+        val line = message.trim().takeIf { it.isNotEmpty() } ?: return
         start = overlay.localPositionOf(from, Offset.Zero)
+        startWidth = from.size.width
         width = field.size.width
         job?.cancel()
         text = line
@@ -91,11 +97,16 @@ internal fun rememberEditFlight(): EditFlight {
 internal fun EditFlightOverlay(flight: EditFlight) {
     Box(Modifier.fillMaxSize().onPlaced { flight.overlay = it }) {
         val text = flight.text ?: return@Box
-        val width = with(LocalDensity.current) { flight.width.toDp() }
         Text(
             text,
             modifier = Modifier
-                .width(width)
+                .layout { measurable, _ ->
+                    // Ширина — от пузыря к полю: строки переносятся по пути, к концу как в поле
+                    val t = flight.progress.value
+                    val w = (flight.startWidth + (flight.width - flight.startWidth) * t).roundToInt().coerceAtLeast(0)
+                    val placeable = measurable.measure(Constraints.fixedWidth(w))
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }
                 .graphicsLayer {
                     val position = lerp(flight.start, flight.target(), flight.progress.value)
                     translationX = position.x
@@ -103,8 +114,7 @@ internal fun EditFlightOverlay(flight: EditFlight) {
                 },
             style = MaterialTheme.typography.bodyLarge,
             color = ReachTheme.colors.label,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = FIELD_MAX_LINES,
             overflow = TextOverflow.Ellipsis,
         )
     }

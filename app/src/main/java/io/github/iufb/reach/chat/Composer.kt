@@ -424,6 +424,8 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                 .padding(end = 6.dp)
                                 // Пока видна пилюля записи, стекло — только у неё: два слоя дали бы плотнее
                                 .then(if (barShown) Modifier else Modifier.glass(RoundedCornerShape(FIELD_CORNER)))
+                                // Начало и отмена правки — высота пружиной, стекло растёт вместе с ней (#590)
+                                .editResize(state.editing?.id)
                                 .onGloballyPositioned {
                                     fieldOrigin = it.positionInRoot()
                                     drop?.field = it.boundsInRoot()
@@ -478,7 +480,7 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                         color = if (editFlight?.hidesField == true) Color.Transparent else colors.label,
                                     ),
                                     cursorBrush = SolidColor(colors.accent),
-                                    maxLines = 6,
+                                    maxLines = FIELD_MAX_LINES,
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                                     visualTransformation = transformation,
                                     interactionSource = fieldInteraction,
@@ -1008,3 +1010,6 @@ private const val THUMB_POP_FROM = 0.7f
 private const val PENDING_ALPHA = 0.18f
 /** Пауза в наборе, после которой появляется ✦ (#582): пока печатают, иконки в поле не двигаются. */
 private const val EDIT_BUTTON_DELAY_MS = 700L
+
+/** Сколько строк поле ввода показывает без прокрутки; столько же летит при правке (#590). */
+internal const val FIELD_MAX_LINES = 6
