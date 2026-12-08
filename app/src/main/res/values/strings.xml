@@ -370,6 +370,26 @@
     <string name="viewer_save_failed">Couldn\'t save</string>
     <string name="viewer_counter">%1$d of %2$d</string>
     <string name="gallery_show_in_chat">Show in Chat</string>
+    <string name="gallery_sections">Sections</string>
+    <string name="gallery_search">Search</string>
+    <string name="gallery_search_files">Search files</string>
+    <string name="gallery_search_links">Search links</string>
+    <string name="gallery_search_empty">Nothing found</string>
+    <string name="gallery_you">You</string>
+    <string name="gallery_video_note">Video message</string>
+    <string name="gallery_gif_badge">GIF</string>
+    <string name="gallery_share">Share</string>
+    <string name="gallery_select">Select</string>
+    <plurals name="gallery_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="profile_copied">Copied</string>
+    <string name="profile_copy_phone">Copy Number</string>
+    <string name="profile_call_phone">Call via Phone</string>
+    <string name="profile_copy_username">Copy Username</string>
+    <string name="profile_copy_link">Copy Link</string>
+    <string name="profile_auto_delete_value">Auto-Delete: %1$s</string>
     <string name="player_close">Close player</string>
     <string name="player_speed">%1$s×</string>
     <string name="player_speed_change">Change playback speed</string>

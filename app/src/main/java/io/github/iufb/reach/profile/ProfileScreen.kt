@@ -1,13 +1,20 @@
 package io.github.iufb.reach.profile
 
-import io.github.iufb.reach.ui.components.LocalToasts
-import io.github.iufb.reach.calls.rememberStartCall
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,21 +24,18 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,70 +45,84 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iufb.reach.R
+import io.github.iufb.reach.calls.rememberStartCall
+import io.github.iufb.reach.chat.DeleteDialog
 import io.github.iufb.reach.chat.MediaViewer
-import io.github.iufb.reach.chat.mediaThumb
 import io.github.iufb.reach.chat.PhotoViewer
-import io.github.iufb.reach.chat.RichTextView
-import io.github.iufb.reach.chats.RichText
 import io.github.iufb.reach.chat.ViewerItem
 import io.github.iufb.reach.chat.openFile
-import io.github.iufb.reach.chats.SavedMessagesAvatar
 import io.github.iufb.reach.chats.autoDeleteLabel
 import io.github.iufb.reach.contacts.ContactNameDialog
 import io.github.iufb.reach.gallery.GalleryActions
 import io.github.iufb.reach.gallery.GalleryLoadMoreEffect
+import io.github.iufb.reach.gallery.GalleryRowData
+import io.github.iufb.reach.gallery.GallerySelection
 import io.github.iufb.reach.gallery.GalleryTab
 import io.github.iufb.reach.gallery.GalleryViewModel
 import io.github.iufb.reach.gallery.TabPage
 import io.github.iufb.reach.gallery.galleryItems
-import io.github.iufb.reach.presence.userStatusText
+import io.github.iufb.reach.gallery.galleryMessageId
+import io.github.iufb.reach.gallery.rememberGalleryDates
 import io.github.iufb.reach.ui.components.ActionSheet
-import io.github.iufb.reach.ui.components.Avatar
 import io.github.iufb.reach.ui.components.BackPill
 import io.github.iufb.reach.ui.components.CellIcon
 import io.github.iufb.reach.ui.components.GlassScope
 import io.github.iufb.reach.ui.components.GroupedCell
 import io.github.iufb.reach.ui.components.GroupedSection
-import io.github.iufb.reach.ui.components.PillTabs
+import io.github.iufb.reach.ui.components.LocalToasts
 import io.github.iufb.reach.ui.components.PillTextButton
 import io.github.iufb.reach.ui.components.ReachTopBar
+import io.github.iufb.reach.ui.components.SearchField
 import io.github.iufb.reach.ui.components.SheetAction
 import io.github.iufb.reach.ui.components.TopBarHeight
+import io.github.iufb.reach.ui.components.glass
 import io.github.iufb.reach.ui.components.glassSource
 import io.github.iufb.reach.ui.theme.CellIconColors
 import io.github.iufb.reach.ui.theme.ReachTheme
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.wrapContentWidth
-import io.github.iufb.reach.ui.theme.ReachMotion
-import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** Подтверждение в листе: выйти из группы, удалить её, заблокировать пользователя. */
 private enum class Confirm { Leave, Delete, Block }
 
+/** Меню «Копировать…» по тапу на телефон или ник в шапке. */
+private sealed interface ContactSheet {
+    data class Phone(val number: String) : ContactSheet
+    data class Username(val name: String) : ContactSheet
+}
+
 /**
- * Профиль пользователя, группы или канала как в Telegram iOS: крупный аватар, имя и статус, ряд кнопок-действий,
- * карточки с данными и разделами, внизу — вкладки медиа чата одной прокруткой с остальным.
+ * Профиль пользователя, группы или канала (эпик #597). Одна прокрутка: шапка в строку, круглые кнопки,
+ * карточка разделов группы (участники, ссылки…), ниже — материалы чата по разделам. Раздел выбирается
+ * переключателем, который прилипает под свёрнутой шапкой; свайп по контенту листает разделы, щипок
+ * в медиа меняет число колонок. Долгий тап — меню элемента, «Выбрать» — выбор нескольких.
  */
 @Composable
 fun ProfileScreen(
@@ -123,6 +141,8 @@ fun ProfileScreen(
     onLeft: () -> Unit = onBack,
     /** «Поиск сообщений» в «ещё» (#589): открыть чат с поиском; `null` — пункта нет. */
     onSearchInChat: ((chatId: Long) -> Unit)? = null,
+    /** «Переслать» элементы раздела (#602). */
+    onForward: (chatId: Long, messageIds: List<Long>) -> Unit = { _, _ -> },
     viewModel: ProfileViewModel = hiltViewModel(),
     gallery: GalleryViewModel = hiltViewModel(),
 ) {
@@ -134,6 +154,7 @@ fun ProfileScreen(
     LaunchedEffect(viewModel) { viewModel.error.collect { toasts.show(it) } }
     val context = LocalContext.current
     LaunchedEffect(gallery) { gallery.openFile.collect { openFile(context, it, toasts) } }
+    LaunchedEffect(gallery) { gallery.share.collect { runCatching { context.startActivity(it) } } }
 
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     // Звонок: сначала микрофон, потом экран звонка (#409)
@@ -146,6 +167,11 @@ fun ProfileScreen(
     val pages by gallery.pages.collectAsStateWithLifecycle()
     val downloads by gallery.downloads.collectAsStateWithLifecycle()
     val audio by gallery.audio.collectAsStateWithLifecycle()
+    val senders by gallery.senders.collectAsStateWithLifecycle()
+    val search by gallery.search.collectAsStateWithLifecycle()
+    val menu by gallery.menu.collectAsStateWithLifecycle()
+    val deleting by gallery.deleting.collectAsStateWithLifecycle()
+    val dates = rememberGalleryDates()
 
     var viewingPhoto by remember { mutableStateOf(false) }
     var viewer by remember { mutableStateOf<Pair<List<ViewerItem>, Int>?>(null) }
@@ -153,12 +179,28 @@ fun ProfileScreen(
     var editingContact by remember { mutableStateOf(false) }
     var moreSheet by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
+    var contactSheet by remember { mutableStateOf<ContactSheet?>(null) }
+    // Выбранные элементы разделов; `null` — не выбираем (#602)
+    var selection by remember { mutableStateOf<Set<Long>?>(null) }
+    var columns by rememberSaveable { mutableIntStateOf(MEDIA_COLUMNS) }
 
     val tabs = GalleryTab.entries.filter { (counts?.get(it) ?: 0) > 0 }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = tabs.firstOrNull { it.name == selectedName } ?: tabs.firstOrNull()
-    val page = selected?.let { pages[it] ?: TabPage() }
-    LaunchedEffect(selected) { if (selected != null && page?.messages.isNullOrEmpty()) gallery.loadMore(selected) }
+    val activeSearch = search?.takeIf { it.tab == selected }
+    val searching = activeSearch != null && activeSearch.query.isNotBlank()
+    val page: TabPage? = when {
+        selected == null -> null
+        searching -> activeSearch?.page
+        else -> pages[selected] ?: TabPage()
+    }
+    LaunchedEffect(selected) {
+        if (selected != null && pages[selected]?.messages.isNullOrEmpty()) gallery.loadMore(selected)
+        // Поиск живёт в своём разделе: сменили раздел — поле закрывается
+        if (search != null && search?.tab != selected) gallery.closeSearch()
+    }
+    BackHandler(selection != null) { selection = null }
+    BackHandler(selection == null && search != null) { gallery.closeSearch() }
 
     val colors = ReachTheme.colors
     val grid = rememberLazyGridState()
@@ -166,12 +208,70 @@ fun ProfileScreen(
     val density = LocalDensity.current
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topInsetPx = with(density) { (statusBar + TopBarHeight).roundToPx() }
-    // Шапка (первый элемент сетки) ушла под бар — в баре проявляется имя
+    // Шапка (первый элемент сетки) ушла под бар — в баре проявляется компактный заголовок
     var headerHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val collapsed by remember {
         derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > headerHeight - topInsetPx }
     }
     val titleAlpha by animateFloatAsState(if (collapsed) 1f else 0f, tween(TITLE_FADE_MS), label = "title")
+    // Переключатель ушёл под шапку — его копия прилипает под ней (#599)
+    val pinned by remember {
+        derivedStateOf {
+            val item = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == SWITCHER_KEY }
+            if (item != null) item.offset.y < topInsetPx else grid.firstVisibleItemIndex > SWITCHER_INDEX
+        }
+    }
+    // Месяц первого видимого элемента — плашка под липким переключателем
+    val stickyMonth by remember(page) {
+        derivedStateOf {
+            val ids = page?.messages?.associateBy { it.id }.orEmpty()
+            grid.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.offset.y + it.size.height > topInsetPx + switcherPx(density) }
+                ?.let { galleryMessageId(it.key) }
+                ?.let { ids[it]?.date }
+        }
+    }
+
+    // Раздел запоминает, докуда его прокрутили; новый открывается с начала, если переключатель прилип
+    val scope = rememberCoroutineScope()
+    val scrollMemory = remember { mutableMapOf<GalleryTab, Pair<Int, Int>>() }
+    val selectSection: (GalleryTab) -> Unit = { tab ->
+        val current = selected
+        if (current != null && tab != current) {
+            val wasPinned = pinned
+            if (wasPinned) scrollMemory[current] = grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset else scrollMemory.remove(current)
+            selection = null
+            selectedName = tab.name
+            scope.launch {
+                val saved = scrollMemory[tab]
+                when {
+                    saved != null && wasPinned -> grid.scrollToItem(saved.first, saved.second)
+                    wasPinned -> {
+                        grid.scrollToItem(SWITCHER_INDEX)
+                        grid.scrollBy(-topInsetPx.toFloat())
+                    }
+                }
+            }
+        }
+    }
+    val uriHandler = LocalUriHandler.current
+    val actions = GalleryActions(
+        onOpenMedia = { items, index -> viewer = items to index },
+        onDocumentClick = gallery::onDocumentClick,
+        onAudioToggle = { message -> selected?.let { gallery.onAudioToggle(it, message) } },
+        onAudioSeek = gallery::onAudioSeek,
+        onOpenLink = { url -> openLink(context, url) { uriHandler.openUri(url) } },
+        onShowInChat = { onShowInChat(gallery.chatId, it.id) },
+        onLongPress = gallery::openMenu,
+    )
+    val selectionState = selection?.let { ids ->
+        GallerySelection(ids) { message ->
+            val next = if (message.id in ids) ids - message.id else ids + message.id
+            selection = next.ifEmpty { null }
+        }
+    }
+    val emptyText = if (searching) stringResource(R.string.gallery_search_empty) else null
+    val searchFocus = remember { FocusRequester() }
 
     GlassScope {
         Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
@@ -180,48 +280,62 @@ fun ProfileScreen(
             if (current != null) {
                 val title = if (current.isSavedMessages) stringResource(R.string.saved_messages)
                 else current.title.ifBlank { stringResource(R.string.chat_deleted_account) }
+                val autoDelete = current.autoDeleteTime?.takeIf { current.canChangeAutoDelete }?.let { autoDeleteLabel(it) }
                 val more = moreActions(
                     current,
+                    autoDelete = autoDelete,
+                    onAutoDelete = { choosingAutoDelete = true },
                     onSearch = onSearchInChat?.let { search -> { search(viewModel.chatId) } },
                     onEdit = { editingContact = true },
                     onRemoveContact = viewModel::removeContact,
                     onConfirm = { confirm = it },
                     onUnblock = { viewModel.setBlocked(false) },
                 )
+                val rowData = GalleryRowData(senders, downloads, audio, dates, activeSearch?.query?.takeIf { searching })
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(MEDIA_COLUMNS),
+                    columns = GridCells.Fixed(if (selected?.isGrid == true) columns else MEDIA_COLUMNS),
                     state = grid,
-                    modifier = Modifier.fillMaxSize().glassSource(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .glassSource()
+                        .sectionSwipe(enabled = selection == null && tabs.size > 1 && selected != null) { next ->
+                            val index = tabs.indexOf(selected) + if (next) 1 else -1
+                            tabs.getOrNull(index)?.let(selectSection)
+                        }
+                        .pinchColumns(enabled = selected?.isGrid == true) { zoomIn ->
+                            columns = if (zoomIn) MEDIA_COLUMNS else MEDIA_COLUMNS_DENSE
+                        },
                     contentPadding = PaddingValues(
                         top = statusBar + HEADER_TOP,
-                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
+                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (selection != null) 88.dp else 16.dp,
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(MEDIA_GAP),
-                    verticalArrangement = Arrangement.spacedBy(MEDIA_GAP),
+                    horizontalArrangement = Arrangement.spacedBy(io.github.iufb.reach.gallery.MEDIA_GAP),
                 ) {
                     full("header") {
-                        Header(
+                        ProfileHeader(
                             current,
                             title,
                             onPhoto = { viewingPhoto = true },
+                            onPhone = { contactSheet = ContactSheet.Phone(it) },
+                            onUsername = { contactSheet = ContactSheet.Username(it) },
                             modifier = Modifier.onSizeChanged { headerHeight = it.height },
                         )
                     }
                     full("actions") {
-                        Actions(
-                            current,
-                            onWrite = viewModel::write,
-                            onCall = onCall,
-                            onVideoCall = onVideoCall,
-                            onToggleMute = { current.isMuted?.let { viewModel.setNotificationsEnabled(it) } },
-                            onMore = if (more.isNotEmpty()) ({ moreSheet = true }) else null,
+                        RoundActions(
+                            actionButtons(
+                                current,
+                                onWrite = viewModel::write,
+                                onCall = onCall,
+                                onVideoCall = onVideoCall,
+                                onToggleMute = { current.isMuted?.let { viewModel.setNotificationsEnabled(it) } },
+                                onMore = if (more.isNotEmpty()) ({ moreSheet = true }) else null,
+                            ),
                         )
                     }
-                    full("info") { Info(current) }
                     full("sections") {
                         Sections(
                             current,
-                            onAutoDelete = { choosingAutoDelete = true },
                             onMembers = { onOpenMembers(viewModel.chatId) },
                             onInvites = { onOpenInviteLinks(viewModel.chatId) },
                             onPermissions = { onOpenPermissions(viewModel.chatId) },
@@ -229,30 +343,101 @@ fun ProfileScreen(
                         )
                     }
                     if (selected != null && page != null) {
-                        full("tabs") {
-                            PillTabs(
-                                items = tabs.map { "${stringResource(it.label)} ${counts?.get(it) ?: 0}" },
-                                selected = tabs.indexOf(selected),
-                                onSelect = { selectedName = tabs[it].name },
+                        full(SWITCHER_KEY) {
+                            SectionSwitcher(
+                                selected,
+                                tabs,
+                                counts.orEmpty(),
+                                onSelect = selectSection,
+                                onSearch = if (selected.isSearchable) ({ gallery.setQuery(selected, activeSearch?.query.orEmpty()) }) else null,
                             )
                         }
-                        galleryItems(
+                        if (activeSearch != null) {
+                            full("search") {
+                                LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    SearchField(
+                                        activeSearch.query,
+                                        onQueryChange = { gallery.setQuery(selected, it) },
+                                        modifier = Modifier.weight(1f).focusRequester(searchFocus),
+                                        placeholder = stringResource(if (selected == GalleryTab.Links) R.string.gallery_search_links else R.string.gallery_search_files),
+                                    )
+                                    PillTextButton(stringResource(R.string.cancel), onClick = gallery::closeSearch, modifier = Modifier.padding(start = 8.dp))
+                                }
+                            }
+                        }
+                        galleryItems(selected, page, rowData, selectionState, actions, emptyText)
+                    }
+                }
+                // Липкий переключатель и месяц под свёрнутой шапкой
+                if (pinned && selected != null) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .offset { IntOffset(0, topInsetPx) }
+                            .background(colors.groupedBackground.copy(alpha = PINNED_ALPHA)),
+                    ) {
+                        SectionSwitcher(
                             selected,
-                            page,
-                            downloads,
-                            audio,
-                            GalleryActions(
-                                onOpenMedia = { items, index -> viewer = items to index },
-                                onDocumentClick = gallery::onDocumentClick,
-                                onAudioToggle = { gallery.onAudioToggle(selected, it) },
-                                onAudioSeek = gallery::onAudioSeek,
-                                onShowInChat = { onShowInChat(gallery.chatId, it.id) },
-                            ),
+                            tabs,
+                            counts.orEmpty(),
+                            onSelect = selectSection,
+                            onSearch = if (selected.isSearchable) ({ gallery.setQuery(selected, activeSearch?.query.orEmpty()) }) else null,
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
+                    }
+                    stickyMonth?.let { date ->
+                        Text(
+                            dates.month(date),
+                            modifier = Modifier
+                                .offset { IntOffset(0, topInsetPx + switcherPx(density)) }
+                                .padding(start = 12.dp, top = 8.dp)
+                                .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
                         )
                     }
                 }
+                selection?.let { ids ->
+                    SelectionBar(
+                        count = ids.size,
+                        onForward = {
+                            onForward(gallery.chatId, ids.toList())
+                            selection = null
+                        },
+                        onDelete = { gallery.requestDelete(ids.toList()) },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
                 if (moreSheet) ActionSheet(actions = more, onDismiss = { moreSheet = false })
                 confirm?.let { kind -> ConfirmSheet(kind, current, viewModel) { confirm = null } }
+                contactSheet?.let { sheet -> ContactActions(sheet, isUser = current.isUser) { contactSheet = null } }
+                menu?.let { item ->
+                    ActionSheet(
+                        actions = buildList {
+                            add(SheetAction(stringResource(R.string.gallery_show_in_chat)) { onShowInChat(gallery.chatId, item.message.id) })
+                            add(SheetAction(stringResource(R.string.message_action_forward)) { onForward(gallery.chatId, listOf(item.message.id)) })
+                            add(SheetAction(stringResource(R.string.gallery_share)) { gallery.share(item.message) })
+                            if (item.canDelete) {
+                                add(SheetAction(stringResource(R.string.message_action_delete), destructive = true) { gallery.requestDelete(listOf(item.message.id)) })
+                            }
+                            add(SheetAction(stringResource(R.string.gallery_select)) { selection = setOf(item.message.id) })
+                        },
+                        onDismiss = gallery::closeMenu,
+                    )
+                }
+                deleting?.let { request ->
+                    DeleteDialog(
+                        request,
+                        onConfirm = { revoke ->
+                            gallery.confirmDelete(revoke)
+                            selection = null
+                        },
+                        onDismiss = gallery::cancelDelete,
+                    )
+                }
                 if (viewingPhoto) current.fullPhoto?.let { PhotoViewer(listOf(it), 0, source = AVATAR_MEDIA) { viewingPhoto = false } }
                 viewer?.let { (items, index) -> MediaViewer(items, index) { viewer = null } }
                 if (editingContact) {
@@ -271,19 +456,35 @@ fun ProfileScreen(
                     AutoDeleteSheet(current.autoDeleteTime ?: 0, onPick = viewModel::setAutoDelete) { choosingAutoDelete = false }
                 }
             }
-            ReachTopBar(
-                title = current?.let { if (it.isSavedMessages) stringResource(R.string.saved_messages) else it.title },
-                navigation = { BackPill(onBack) },
-                actions = {
-                    when {
-                        current?.isContact == true -> PillTextButton(stringResource(R.string.profile_edit), onClick = { editingContact = true })
-                        current?.canEditChat == true -> PillTextButton(stringResource(R.string.profile_edit), onClick = { onEditChat(viewModel.chatId) })
-                    }
-                },
-                background = colors.groupedBackground,
-                titleAlpha = { titleAlpha },
-                scrimAlpha = { titleAlpha },
-            )
+            val currentSelection = selection
+            if (currentSelection != null) {
+                ReachTopBar(
+                    title = pluralStringResource(R.plurals.gallery_selected, currentSelection.size, currentSelection.size),
+                    navigation = { PillTextButton(stringResource(R.string.cancel), onClick = { selection = null }) },
+                    background = colors.groupedBackground,
+                )
+            } else {
+                ReachTopBar(
+                    title = null,
+                    navigation = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BackPill(onBack)
+                            current?.let { p ->
+                                val title = if (p.isSavedMessages) stringResource(R.string.saved_messages) else p.title
+                                CompactTitle(p, title, alpha = { titleAlpha }, modifier = Modifier.padding(start = 10.dp))
+                            }
+                        }
+                    },
+                    actions = {
+                        when {
+                            current?.isContact == true -> PillTextButton(stringResource(R.string.profile_edit), onClick = { editingContact = true })
+                            current?.canEditChat == true -> PillTextButton(stringResource(R.string.profile_edit), onClick = { onEditChat(viewModel.chatId) })
+                        }
+                    },
+                    background = colors.groupedBackground,
+                    scrimAlpha = { titleAlpha },
+                )
+            }
         }
     }
 }
@@ -293,168 +494,151 @@ private fun LazyGridScope.full(key: String, content: @Composable () -> Unit) {
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 }
 
-/** Аватар (тап — фото во весь экран), имя, под ним статус или число участников. */
+private fun switcherPx(density: androidx.compose.ui.unit.Density): Int = with(density) { SWITCHER_HEIGHT.roundToPx() }
+
+/** Внизу при выборе: «Переслать» и «Удалить» для отмеченных. */
 @Composable
-private fun Header(profile: Profile, title: String, onPhoto: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = ReachTheme.colors
-    Column(modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (profile.isSavedMessages) {
-            SavedMessagesAvatar(AVATAR)
-        } else {
-            Avatar(
-                profile.title,
-                profile.photo,
-                profile.accentColorId,
-                modifier = Modifier
-                    // Полный аватар вылетает из круга и возвращается в него (#445)
-                    .then(profile.fullPhoto?.let { Modifier.mediaThumb(AVATAR_MEDIA, corner = AVATAR / 2) } ?: Modifier)
-                    .clip(CircleShape)
-                    .clickable(enabled = profile.fullPhoto != null, onClick = onPhoto),
-                size = AVATAR,
-            )
-        }
-        Text(
-            title,
-            modifier = Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.label,
-            textAlign = TextAlign.Center,
-        )
-        val subtitle = when {
-            profile.isSavedMessages -> null
-            profile.isUser -> userStatusText(profile.status)
-            profile.memberCount > 0 -> pluralStringResource(
-                if (profile.isChannel) R.plurals.subscribers else R.plurals.members,
-                profile.memberCount,
-                profile.memberCount,
-            )
-            else -> null
-        }
-        if (subtitle != null) {
-            Text(
-                subtitle,
-                modifier = Modifier.padding(top = 2.dp, start = 16.dp, end = 16.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.secondaryLabel,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-/** Ряд кнопок под шапкой: «сообщение», «звонок», «видео», звук, «ещё». Нет ни одной — ряда нет. */
-@Composable
-private fun Actions(profile: Profile, onWrite: () -> Unit, onCall: () -> Unit, onVideoCall: () -> Unit, onToggleMute: () -> Unit, onMore: (() -> Unit)?) {
-    val buttons = buildList {
-        if (profile.canWrite) add(ActionButton(R.drawable.ic_tab_chats, R.string.profile_action_message, onWrite))
-        if (profile.canCall) add(ActionButton(R.drawable.ic_call, R.string.profile_action_call, onCall))
-        if (profile.canVideoCall) add(ActionButton(R.drawable.ic_videocam, R.string.profile_action_video, onVideoCall))
-        profile.isMuted?.let { muted ->
-            add(
-                ActionButton(
-                    if (muted) R.drawable.ic_unmute else R.drawable.ic_muted,
-                    if (muted) R.string.profile_action_unmute else R.string.profile_action_mute,
-                    onToggleMute,
-                ),
-            )
-        }
-        onMore?.let { add(ActionButton(R.drawable.ic_more, R.string.profile_action_more, it)) }
-    }
-    if (buttons.isEmpty()) return
-    // Группа кнопок Expressive (ADR-0016): нажатая плитка расширяется, соседи ужимаются, отпустил —
-    // все пружинят на место. При выключенных системных анимациях ширина не меняется
-    val animate = rememberAnimationsEnabled()
-    val sources = remember(buttons.size) { List(buttons.size) { MutableInteractionSource() } }
-    val pressed = sources.map { it.collectIsPressedAsState().value }.indexOfFirst { it }.takeIf { animate } ?: -1
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        buttons.forEachIndexed { i, button ->
-            val target = when {
-                pressed < 0 -> 1f
-                i == pressed -> ACTION_PRESSED_WEIGHT
-                else -> ACTION_SQUEEZED_WEIGHT
-            }
-            val weight by animateFloatAsState(target, ReachMotion.fastSpatial(), label = "actionWeight")
-            ActionTile(button, sources[i], Modifier.weight(weight.coerceAtLeast(MIN_ACTION_WEIGHT)))
-        }
-    }
-}
-
-/** Вес нажатой плитки и её соседей в ряду (у всех в покое — 1). */
-private const val ACTION_PRESSED_WEIGHT = 1.5f
-private const val ACTION_SQUEEZED_WEIGHT = 0.82f
-private const val MIN_ACTION_WEIGHT = 0.1f
-
-private class ActionButton(@DrawableRes val icon: Int, @StringRes val label: Int, val onClick: () -> Unit)
-
-@Composable
-private fun ActionTile(button: ActionButton, interaction: MutableInteractionSource, modifier: Modifier) {
-    val colors = ReachTheme.colors
-    Column(
+private fun SelectionBar(count: Int, onForward: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
         modifier
-            .height(ACTION_HEIGHT)
-            .clip(RoundedCornerShape(ACTION_CORNER))
-            .background(colors.cell)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = button.onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .navigationBarsPadding()
+            .padding(16.dp)
+            .glass(RoundedCornerShape(percent = 50))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(button.icon), contentDescription = null, Modifier.size(24.dp), tint = colors.accent)
-        // Подпись не переносится и не сжимается, когда плитка ужимается: стоит по центру, края срезает фон
-        Text(
-            stringResource(button.label),
-            modifier = Modifier.padding(top = 2.dp).wrapContentWidth(unbounded = true),
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.accent,
-            maxLines = 1,
-            softWrap = false,
+        PillTextButton(stringResource(R.string.message_action_forward), onClick = onForward, enabled = count > 0)
+        PillTextButton(stringResource(R.string.message_action_delete), onClick = onDelete, enabled = count > 0)
+    }
+}
+
+/** Свайп влево-вправо по контенту — соседний раздел (#599). Вертикальную прокрутку не трогает. */
+private fun Modifier.sectionSwipe(enabled: Boolean, onSwipe: (next: Boolean) -> Unit): Modifier = if (!enabled) this else composed {
+    val callback by rememberUpdatedState(onSwipe)
+    val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
+    pointerInput(Unit) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = { if (abs(total) > threshold) callback(total < 0) },
+            onHorizontalDrag = { change, dx ->
+                total += dx
+                change.consume()
+            },
         )
     }
 }
 
-/** Карточка данных: телефон, имя пользователя, ссылка, «о себе» / описание — подпись сверху, значение снизу. */
-@Composable
-private fun Info(profile: Profile) {
-    if (profile.isSavedMessages) return
-    val rows = buildList {
-        if (profile.phoneNumber.isNotBlank()) add(InfoRow(R.string.profile_info_phone, text = "+${profile.phoneNumber}"))
-        if (profile.username.isNotBlank()) add(InfoRow(R.string.profile_info_username, text = "@${profile.username}"))
-        if (profile.username.isNotBlank() && !profile.isUser) add(InfoRow(R.string.profile_info_link, text = "https://t.me/${profile.username}"))
-        if (!profile.about.isBlank()) {
-            add(InfoRow(if (profile.isUser) R.string.profile_info_bio else R.string.profile_info_description, about = profile.about))
-        }
-    }
-    if (rows.isEmpty()) return
-    val colors = ReachTheme.colors
-    GroupedSection {
-        rows.forEachIndexed { index, row ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text(stringResource(row.label), style = MaterialTheme.typography.bodyMedium, color = colors.label)
-                if (row.about != null) {
-                    RichTextView(row.about, style = MaterialTheme.typography.bodyLarge)
-                } else if (row.text != null) {
-                    Text(row.text, style = MaterialTheme.typography.bodyLarge, color = colors.accent)
+/** Щипок двумя пальцами в медиа: развести — крупнее (3 колонки), свести — мельче (5) (#600). */
+private fun Modifier.pinchColumns(enabled: Boolean, onPinch: (zoomIn: Boolean) -> Unit): Modifier = if (!enabled) this else composed {
+    val callback by rememberUpdatedState(onPinch)
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            var start = 0f
+            var fired = false
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pressed = event.changes.filter { it.pressed }
+                if (pressed.size >= 2) {
+                    val distance = (pressed[0].position - pressed[1].position).getDistance()
+                    if (start == 0f) {
+                        start = distance
+                    } else if (!fired && distance / start > PINCH_IN) {
+                        callback(true)
+                        fired = true
+                    } else if (!fired && distance / start < PINCH_OUT) {
+                        callback(false)
+                        fired = true
+                    }
+                    // Пока два пальца — сетка не прокручивается
+                    event.changes.forEach { it.consume() }
                 }
-            }
-            if (index < rows.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = colors.separator)
+            } while (event.changes.any { it.pressed })
         }
     }
 }
 
-/** Строка карточки данных: подпись и значение — строкой (ссылкой) или форматированным текстом. */
-private class InfoRow(@StringRes val label: Int, val text: String? = null, val about: RichText? = null)
+/** Ссылка из раздела — во встроенном браузере (Custom Tabs); нет браузера — как получится. */
+private fun openLink(context: Context, url: String, fallback: () -> Unit) {
+    runCatching { CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url)) }
+        .onFailure { runCatching(fallback) }
+}
 
-/** Разделы чата с цветными значками: участники, ссылки, разрешения, статистика, автоудаление. */
+/** Ряд кнопок под шапкой: «сообщение», «звонок», «видео», звук, «ещё». */
+@Composable
+private fun actionButtons(
+    profile: Profile,
+    onWrite: () -> Unit,
+    onCall: () -> Unit,
+    onVideoCall: () -> Unit,
+    onToggleMute: () -> Unit,
+    onMore: (() -> Unit)?,
+): List<ActionButton> = buildList {
+    if (profile.canWrite) add(ActionButton(R.drawable.ic_tab_chats, R.string.profile_action_message, onWrite))
+    if (profile.canCall) add(ActionButton(R.drawable.ic_call, R.string.profile_action_call, onCall))
+    if (profile.canVideoCall) add(ActionButton(R.drawable.ic_videocam, R.string.profile_action_video, onVideoCall))
+    profile.isMuted?.let { muted ->
+        add(
+            ActionButton(
+                if (muted) R.drawable.ic_unmute else R.drawable.ic_muted,
+                if (muted) R.string.profile_action_unmute else R.string.profile_action_mute,
+                onToggleMute,
+            ),
+        )
+    }
+    onMore?.let { add(ActionButton(R.drawable.ic_more, R.string.profile_action_more, it)) }
+}
+
+/** Меню по тапу на телефон или ник: копировать, позвонить / поделиться ссылкой. */
+@Composable
+private fun ContactActions(sheet: ContactSheet, isUser: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val toasts = LocalToasts.current
+    val copied = stringResource(R.string.profile_copied)
+    val copy = { text: String ->
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text))) }
+        toasts.show(copied)
+    }
+    val (title, actions) = when (sheet) {
+        is ContactSheet.Phone -> "+${sheet.number}" to listOf(
+            SheetAction(stringResource(R.string.profile_copy_phone)) { copy("+${sheet.number}") },
+            SheetAction(stringResource(R.string.profile_call_phone)) {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:+${sheet.number}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            },
+        )
+        is ContactSheet.Username -> {
+            val link = "https://t.me/${sheet.name}"
+            "@${sheet.name}" to listOf(
+                SheetAction(stringResource(if (isUser) R.string.profile_copy_username else R.string.profile_copy_link)) {
+                    copy(if (isUser) "@${sheet.name}" else link)
+                },
+                SheetAction(stringResource(R.string.gallery_share)) {
+                    runCatching {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+                        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                },
+            )
+        }
+    }
+    ActionSheet(actions = actions, onDismiss = onDismiss, title = title)
+}
+
+/** Разделы группы или канала с цветными значками: участники, ссылки, разрешения, статистика. */
 @Composable
 private fun Sections(
     profile: Profile,
-    onAutoDelete: () -> Unit,
     onMembers: () -> Unit,
     onInvites: () -> Unit,
     onPermissions: () -> Unit,
     onStatistics: () -> Unit,
 ) {
-    val autoDelete = profile.autoDeleteTime?.let { autoDeleteLabel(it) }
     val rows = buildList {
         if (profile.canOpenMembers) {
             add(
@@ -468,32 +652,31 @@ private fun Sections(
         if (profile.canManageInvites) add(SectionRow(R.string.invite_links_title, R.drawable.ic_link, CellIconColors.Blue, null, onInvites))
         if (profile.canEditPermissions) add(SectionRow(R.string.permissions_title, R.drawable.ic_lock, CellIconColors.Green, null, onPermissions))
         if (profile.canGetStatistics) add(SectionRow(R.string.stats_title, R.drawable.ic_poll, CellIconColors.Purple, null, onStatistics))
-        if (autoDelete != null) {
-            add(SectionRow(R.string.auto_delete_title, R.drawable.ic_timer, CellIconColors.Gray, autoDelete, onAutoDelete.takeIf { profile.canChangeAutoDelete }))
-        }
     }
     if (rows.isEmpty()) return
-    GroupedSection {
+    GroupedSection(Modifier.padding(bottom = 8.dp)) {
         rows.forEachIndexed { index, row ->
             GroupedCell(
                 stringResource(row.title),
                 onClick = row.onClick,
                 icon = { CellIcon(painterResource(row.icon), row.color) },
                 value = row.value,
-                chevron = row.onClick != null,
+                chevron = true,
                 divider = index < rows.lastIndex,
             )
         }
     }
 }
 
-/** Раздел в карточке разделов; без [onClick] — только значение (автоудаление без прав). */
-private class SectionRow(@StringRes val title: Int, @DrawableRes val icon: Int, val color: Color, val value: String?, val onClick: (() -> Unit)?)
+/** Раздел в карточке разделов группы. */
+private class SectionRow(@StringRes val title: Int, @DrawableRes val icon: Int, val color: Color, val value: String?, val onClick: () -> Unit)
 
-/** Пункты листа «ещё»: контакт, блокировка, выход из группы и её удаление. */
+/** Пункты листа «ещё»: поиск, автоудаление, контакт, блокировка, выход из группы и её удаление. */
 @Composable
 private fun moreActions(
     profile: Profile,
+    autoDelete: String?,
+    onAutoDelete: () -> Unit,
     onSearch: (() -> Unit)?,
     onEdit: () -> Unit,
     onRemoveContact: () -> Unit,
@@ -501,6 +684,8 @@ private fun moreActions(
     onUnblock: () -> Unit,
 ): List<SheetAction> = buildList {
     if (onSearch != null) add(SheetAction(stringResource(R.string.profile_search_messages), onClick = onSearch))
+    // Автоудаление переехало сюда из карточки (#598)
+    if (autoDelete != null) add(SheetAction(stringResource(R.string.profile_auto_delete_value, autoDelete), onClick = onAutoDelete))
     if (profile.isContact == false) add(SheetAction(stringResource(R.string.contact_add), onClick = onEdit))
     if (profile.isContact == true) add(SheetAction(stringResource(R.string.contact_remove), destructive = true, onClick = onRemoveContact))
     when (profile.isBlocked) {
@@ -555,12 +740,14 @@ private fun AutoDeleteSheet(current: Int, onPick: (Int) -> Unit, onDismiss: () -
 
 private val AUTO_DELETE_OPTIONS = listOf(0, 86_400, 7 * 86_400, 31 * 86_400)
 private val HEADER_TOP = 8.dp
-private val AVATAR = 100.dp
+private const val SWITCHER_KEY = "switcher"
 
-/** Ключ перехода аватара в полноэкранный просмотр (#445, #472). */
-private const val AVATAR_MEDIA = "avatar"
-private val ACTION_HEIGHT = 58.dp
-private val ACTION_CORNER = 14.dp
-private val MEDIA_GAP = 1.dp
+/** Место переключателя в сетке: после шапки, кнопок и карточки разделов. */
+private const val SWITCHER_INDEX = 3
 private const val MEDIA_COLUMNS = 3
+private const val MEDIA_COLUMNS_DENSE = 5
 private const val TITLE_FADE_MS = 180
+private const val PINNED_ALPHA = 0.96f
+private const val PINCH_IN = 1.25f
+private const val PINCH_OUT = 0.8f
+private val SWIPE_THRESHOLD = 72.dp

@@ -313,6 +313,7 @@ fun ReachNavHost(
                             onOpenInviteLinks = { navController.navigate(InviteLinksRoute(it)) },
                             onOpenStatistics = { navController.navigate(StatisticsRoute(it)) },
                             onEditChat = { navController.navigate(EditChatRoute(it)) },
+                            onForward = { from, ids -> navController.navigate(ForwardRoute(from, ids)) },
                             onOpenCall = { navController.navigate(CallRoute) { launchSingleTop = true } },
                             // Вышли из группы — её чата больше нет: назад к списку
                             onLeft = { navController.popBackStack<ChatsRoute>(inclusive = false) },
