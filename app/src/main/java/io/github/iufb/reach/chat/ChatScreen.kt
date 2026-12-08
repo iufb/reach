@@ -61,6 +61,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.scrollBy
@@ -548,6 +551,18 @@ fun ChatScreen(
 
 private const val CHAT_ACTION_INTERVAL_MS = 5_000L
 
+/** Отступы ленты, которые читаются в момент замера, а не при композиции (#590). */
+private class LivePadding(private val top: () -> Dp, private val bottom: () -> Dp) : PaddingValues {
+    override fun calculateTopPadding(): Dp = top()
+    override fun calculateBottomPadding(): Dp = bottom()
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+}
+
+/** Своя область перекомпозиции: состояние, прочитанное в [content], не перекомпонует вызывающего. */
+@Composable
+private fun Deferred(content: @Composable () -> Unit) = content()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatContent(
@@ -597,7 +612,9 @@ private fun ChatContent(
     val density = LocalDensity.current
     // Шапка и поле ввода плавают над лентой; их высоты — отступы ленты сверху и снизу
     var topHeight by remember { mutableStateOf(0.dp) }
-    var bottomHeight by remember { mutableStateOf(0.dp) }
+    // Высота низа (поле ввода) — в пикселях и без чтения в композиции: лента берёт её при замере и
+    // едет за полем в том же кадре, без перекомпозиции всего экрана на каждом кадре роста поля (#590)
+    val bottomPx = remember { mutableIntStateOf(0) }
     // Scaffold больше нет — цвет текста по умолчанию задаём сами (иначе в тёмной теме он серый)
     val emoji = rememberEmojiPanelState()
     val composerShown = composer != null && chat != null && selectionBar == null
@@ -644,13 +661,15 @@ private fun ChatContent(
         var listBounds by remember { mutableStateOf<Rect?>(null) }
         val viewport: () -> Rect? = {
             listBounds?.let { r ->
-                with(density) { Rect(r.left, r.top + topHeight.toPx(), r.right, r.bottom - bottomHeight.toPx()) }
+                with(density) { Rect(r.left, r.top + topHeight.toPx(), r.right, r.bottom - bottomPx.intValue) }
             }
         }
         Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { listBounds = it.boundsInWindow() }) {
             // В канале под постом висит кнопка «поделиться» — нижний отступ больше, чтобы она не липла к полю ввода
             val listBottom = if (chat?.kind == ChatKind.Channel) CHANNEL_LIST_BOTTOM else LIST_BOTTOM
-            val padding = PaddingValues(top = topHeight + 4.dp, bottom = bottomHeight + listBottom)
+            val padding = remember(listBottom, density) {
+                LivePadding(top = { topHeight + 4.dp }, bottom = { with(density) { bottomPx.intValue.toDp() } + listBottom })
+            }
             // Пока история не открыта — пузыри-заглушки; шапка и поле ввода уже настоящие
             SkeletonCrossfade(
                 loading = !state.opened || chat == null,
@@ -680,10 +699,10 @@ private fun ChatContent(
                 if (retellOffer != null) RetellPill(retellOffer, onRetell, onDismissRetell)
                 NowPlayingBar(onNowPlayingClick)
             }
-            recordingOverlay(bottomHeight)
+            Deferred { recordingOverlay(with(density) { bottomPx.intValue.toDp() }) }
             drop?.let { MediaDropBlob(it, Modifier.matchParentSize()) }
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomHeight = with(density) { it.height.toDp() } },
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomPx.intValue = it.height },
             ) {
                 when {
                     unblock != null -> Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
@@ -1122,7 +1141,9 @@ private fun MessageList(
         },
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(end = 8.dp, bottom = contentPadding.calculateBottomPadding() + 4.dp),
+            .padding(end = 8.dp)
+            // Отступ читается при размещении: кнопка едет за полем ввода без перекомпозиции (#590)
+            .offset { IntOffset(0, -(contentPadding.calculateBottomPadding() + 4.dp).roundToPx()) },
     )
     // Играющий кружок ушёл из ленты — плавающий круг поверх неё (#515)
     val playingNote = interactions.audio.track?.takeIf { it.isVideoNote }?.messageId

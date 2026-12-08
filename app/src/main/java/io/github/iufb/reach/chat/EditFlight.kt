@@ -76,6 +76,12 @@ internal class EditFlight(private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * Ширина текста поля сейчас: в режиме правки поле шире (скрепка прячется), и полёт должен
+     * переносить строки как поле в конце, а не как в момент свайпа (#590).
+     */
+    internal fun targetWidth(): Int = field?.takeIf { it.isAttached }?.size?.width ?: width
+
     internal fun target(): Offset {
         val overlay = overlay ?: return start
         val field = field?.takeIf { it.isAttached } ?: return start
@@ -103,7 +109,7 @@ internal fun EditFlightOverlay(flight: EditFlight) {
                 .layout { measurable, _ ->
                     // Ширина — от пузыря к полю: строки переносятся по пути, к концу как в поле
                     val t = flight.progress.value
-                    val w = (flight.startWidth + (flight.width - flight.startWidth) * t).roundToInt().coerceAtLeast(0)
+                    val w = (flight.startWidth + (flight.targetWidth() - flight.startWidth) * t).roundToInt().coerceAtLeast(0)
                     val placeable = measurable.measure(Constraints.fixedWidth(w))
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }
