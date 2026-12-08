@@ -8,16 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,9 +58,8 @@ internal fun profileSubtitle(profile: Profile): String? = when {
 }
 
 /**
- * Шапка профиля в строку (#598, вариант 2 из макета): аватар слева (тап — фото во весь экран),
- * справа имя, статус и одной строкой акцентом телефон и ник (тап — меню «Копировать…»).
- * Под ними — «о себе» или описание группы.
+ * Шапка профиля по центру (#598, вариант B из макета): крупный аватар (тап — фото во весь экран),
+ * под ним имя и статус, ниже телефон и ник капсулами (тап — меню «Скопировать…»), затем «о себе».
  */
 @Composable
 internal fun ProfileHeader(
@@ -74,110 +71,109 @@ internal fun ProfileHeader(
     modifier: Modifier = Modifier,
 ) {
     val colors = ReachTheme.colors
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (profile.isSavedMessages) {
-                SavedMessagesAvatar(AVATAR)
-            } else {
-                Avatar(
-                    profile.title,
-                    profile.photo,
-                    profile.accentColorId,
-                    modifier = Modifier
-                        // Полный аватар вылетает из круга и возвращается в него (#445)
-                        .then(profile.fullPhoto?.let { Modifier.mediaThumb(AVATAR_MEDIA, corner = AVATAR / 2) } ?: Modifier)
-                        .clip(CircleShape)
-                        .clickable(enabled = profile.fullPhoto != null, onClick = onPhoto),
-                    size = AVATAR,
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.label,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                profileSubtitle(profile)?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (!profile.isSavedMessages) ContactLine(profile, onPhone, onUsername)
-            }
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (profile.isSavedMessages) {
+            SavedMessagesAvatar(AVATAR)
+        } else {
+            Avatar(
+                profile.title,
+                profile.photo,
+                profile.accentColorId,
+                modifier = Modifier
+                    // Полный аватар вылетает из круга и возвращается в него (#445)
+                    .then(profile.fullPhoto?.let { Modifier.mediaThumb(AVATAR_MEDIA, corner = AVATAR / 2) } ?: Modifier)
+                    .clip(CircleShape)
+                    .clickable(enabled = profile.fullPhoto != null, onClick = onPhoto),
+                size = AVATAR,
+            )
         }
+        Text(
+            title,
+            modifier = Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = colors.label,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        profileSubtitle(profile)?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!profile.isSavedMessages) ContactChips(profile, onPhone, onUsername)
         if (!profile.isSavedMessages && !profile.about.isBlank()) {
             RichTextView(profile.about, modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
-/** «+7 775 176 03 50 · @reachpeer»: каждая часть нажимается отдельно. */
+/** Телефон и ник белыми капсулами; каждая нажимается отдельно. */
 @Composable
-private fun ContactLine(profile: Profile, onPhone: (String) -> Unit, onUsername: (String) -> Unit) {
+private fun ContactChips(profile: Profile, onPhone: (String) -> Unit, onUsername: (String) -> Unit) {
     val phone = profile.phoneNumber.takeIf { it.isNotBlank() }
     val username = profile.username.takeIf { it.isNotBlank() }
     if (phone == null && username == null) return
-    val colors = ReachTheme.colors
-    val style = MaterialTheme.typography.bodyMedium
-    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (phone != null) {
-            Text("+$phone", Modifier.clickable(role = Role.Button) { onPhone(phone) }, style = style, color = colors.accent, maxLines = 1)
-        }
-        if (phone != null && username != null) Text(" · ", style = style, color = colors.secondaryLabel)
-        if (username != null) {
-            Text(
-                "@$username",
-                Modifier.weight(1f, fill = false).clickable(role = Role.Button) { onUsername(username) },
-                style = style,
-                color = colors.accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (phone != null) Chip("+$phone", Modifier.weight(1f, fill = false)) { onPhone(phone) }
+        if (username != null) Chip("@$username", Modifier.weight(1f, fill = false)) { onUsername(username) }
     }
+}
+
+@Composable
+private fun Chip(text: String, modifier: Modifier, onClick: () -> Unit) {
+    val colors = ReachTheme.colors
+    Text(
+        text,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colors.cell)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = colors.accent,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** Кнопка ряда действий под шапкой. */
 internal class ActionButton(@DrawableRes val icon: Int, @StringRes val label: Int, val onClick: () -> Unit)
 
-/** Ряд круглых кнопок с подписью под каждой (#598); нажатая слегка проседает. */
+/** Кнопки под шапкой — белые плитки во всю ширину, значок и подпись акцентом (#598, вариант B); нажатая проседает. */
 @Composable
 internal fun RoundActions(buttons: List<ActionButton>) {
     if (buttons.isEmpty()) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        buttons.forEach { RoundAction(it) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        buttons.forEach { ActionTile(it, Modifier.weight(1f)) }
     }
 }
 
 @Composable
-private fun RoundAction(button: ActionButton) {
+private fun ActionTile(button: ActionButton, modifier: Modifier) {
     val colors = ReachTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val animate = rememberAnimationsEnabled()
     val scale by animateFloatAsState(if (pressed && animate) PRESSED_SCALE else 1f, ReachMotion.fastSpatial(), label = "actionScale")
     Column(
-        Modifier
-            .width(ACTION_WIDTH)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = button.onClick),
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(TILE_CORNER))
+            .background(colors.cell)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = button.onClick)
+            .padding(top = 10.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                .size(ACTION_SIZE)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .background(colors.cell, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(button.icon), contentDescription = null, Modifier.size(24.dp), tint = colors.accent)
-        }
+        Icon(painterResource(button.icon), contentDescription = null, Modifier.size(24.dp), tint = colors.accent)
         Text(
             stringResource(button.label),
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = 3.dp, start = 4.dp, end = 4.dp),
             style = MaterialTheme.typography.labelMedium,
-            color = colors.label,
+            fontWeight = FontWeight.Medium,
+            color = colors.accent,
             maxLines = 1,
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
@@ -210,11 +206,10 @@ internal fun CompactTitle(profile: Profile, title: String, alpha: () -> Float, m
     }
 }
 
-private val AVATAR = 72.dp
+private val AVATAR = 96.dp
 private val COMPACT_AVATAR = 36.dp
 private val COMPACT_MAX_WIDTH = 240.dp
-private val ACTION_SIZE = 48.dp
-private val ACTION_WIDTH = 68.dp
+private val TILE_CORNER = 14.dp
 private const val PRESSED_SCALE = 0.9f
 
 /** Ключ перехода аватара в полноэкранный просмотр (#445, #472). */

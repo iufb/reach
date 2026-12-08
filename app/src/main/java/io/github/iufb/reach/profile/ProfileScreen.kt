@@ -314,7 +314,8 @@ fun ProfileScreen(
                             columns = if (zoomIn) MEDIA_COLUMNS else MEDIA_COLUMNS_DENSE
                         },
                     contentPadding = PaddingValues(
-                        top = statusBar + TopBarHeight + HEADER_TOP,
+                        // Аватар по центру встаёт между кнопками бара, как в макете (вариант B)
+                        top = statusBar + HEADER_TOP,
                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (selection != null) 88.dp else 16.dp,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(io.github.iufb.reach.gallery.MEDIA_GAP),
