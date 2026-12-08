@@ -58,6 +58,7 @@ import io.github.iufb.reach.chats.RichText
 import io.github.iufb.reach.chats.SpanKind
 import io.github.iufb.reach.chats.withoutRedundantVs16
 import io.github.iufb.reach.ui.theme.LocalMonospace
+import io.github.iufb.reach.ui.theme.ReachTheme
 
 /** Текст сообщения с форматированием; ссылки открываются по тапу (LocalUriHandler). */
 @Composable
@@ -91,8 +92,12 @@ internal fun RichTextView(
     }
     // Пыль видна, пока текст скрыт и пока идёт волна раскрытия
     val dust = hasSpoilers && (!revealed || reveal.value < 1f)
-    val annotated = remember(text, colors, mentions, hide) {
-        text.toAnnotatedString(colors, mentions = mentions, spoilers = spoilers, inlineEmoji = true)
+    // Поиск по чату (#589): вхождения запроса — жёлтой подложкой, как в Telegram iOS
+    val highlight = LocalSearchHighlight.current
+    val highlightColor = if (ReachTheme.colors.isDark) SEARCH_HIGHLIGHT_DARK else SEARCH_HIGHLIGHT
+    val annotated = remember(text, colors, mentions, hide, highlight, highlightColor) {
+        val base = text.toAnnotatedString(colors, mentions = mentions, spoilers = spoilers, inlineEmoji = true)
+        if (highlight == null) base else base.withHighlight(highlight, highlightColor)
     }
     val inlineContent = remember(text, customEmojiEm) { customEmojiContent(text, customEmojiEm) }
     val uriHandler = LocalUriHandler.current
@@ -113,6 +118,23 @@ internal fun RichTextView(
         )
     }
 }
+
+/** [text] с подложкой [color] под каждым вхождением [query] без учёта регистра. */
+internal fun AnnotatedString.withHighlight(query: String, color: Color): AnnotatedString {
+    if (query.isEmpty()) return this
+    val builder = AnnotatedString.Builder(this)
+    var from = 0
+    while (true) {
+        val at = text.indexOf(query, from, ignoreCase = true)
+        if (at < 0) break
+        builder.addStyle(SpanStyle(background = color), at, at + query.length)
+        from = at + query.length
+    }
+    return builder.toAnnotatedString()
+}
+
+private val SEARCH_HIGHLIGHT = Color(0xFFFFE066)
+private val SEARCH_HIGHLIGHT_DARK = Color(0x99B8860B)
 
 /** Вставки для кастомных эмодзи текста: квадрат чуть больше строки, по центру строки. */
 private fun customEmojiContent(text: RichText, em: Float): Map<String, InlineTextContent> =

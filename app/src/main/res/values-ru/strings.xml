@@ -1019,4 +1019,20 @@
     <string name="wallpaper_blur">Размытие</string>
     <string name="wallpaper_sample_incoming">Привет! Так будут выглядеть чаты.</string>
     <string name="wallpaper_sample_outgoing">Отлично смотрится!</string>
+    <!-- Поиск по чату (#589) -->
+    <string name="chat_search_hint">Поиск в чате</string>
+    <string name="chat_search_counter">%1$d из %2$d</string>
+    <string name="chat_search_none">Ничего не найдено</string>
+    <string name="chat_search_as_list">Списком</string>
+    <string name="chat_search_as_chat">В чате</string>
+    <string name="chat_search_older">Предыдущий результат</string>
+    <string name="chat_search_newer">Следующий результат</string>
+    <string name="chat_search_close">Закрыть поиск</string>
+    <plurals name="chat_search_found">
+        <item quantity="one">%d сообщение</item>
+        <item quantity="few">%d сообщения</item>
+        <item quantity="many">%d сообщений</item>
+        <item quantity="other">%d сообщения</item>
+    </plurals>
+    <string name="profile_search_messages">Поиск сообщений</string>
 </resources>

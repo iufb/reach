@@ -274,6 +274,7 @@ fun ReachNavHost(
                     }
                     composable<ChatRoute> { entry ->
                         val forwardedTo by entry.savedStateHandle.getStateFlow<String?>(FORWARDED_TO_KEY, null).collectAsStateWithLifecycle()
+                        val openSearch by entry.savedStateHandle.getStateFlow(OPEN_SEARCH_KEY, false).collectAsStateWithLifecycle()
                         ChatScreen(
                             forwardedTo = forwardedTo,
                             onOpenCall = { navController.navigate(CallRoute) { launchSingleTop = true } },
@@ -289,6 +290,8 @@ fun ReachNavHost(
                             onSearch = { navController.navigate(SearchRoute(it)) },
                             onOpenFontSettings = { navController.navigate(FontRoute) },
                             onOpenAiLab = if (BuildConfig.DEBUG) ({ chatId, messageId -> navController.navigate(AiLabRoute(chatId, messageId)) }) else null,
+                            openSearch = openSearch,
+                            onSearchOpened = { entry.savedStateHandle[OPEN_SEARCH_KEY] = false },
                         )
                     }
                     composable<ScheduledRoute> { ScheduledScreen(onBack = { navController.popBackStack() }) }
@@ -313,6 +316,17 @@ fun ReachNavHost(
                             onOpenCall = { navController.navigate(CallRoute) { launchSingleTop = true } },
                             // Вышли из группы — её чата больше нет: назад к списку
                             onLeft = { navController.popBackStack<ChatsRoute>(inclusive = false) },
+                            // Пришли из этого чата — назад в него с поиском, иначе открыть чат с поиском (#589)
+                            onSearchInChat = { chatId ->
+                                val previous = navController.previousBackStackEntry
+                                if (previous?.destination?.hasRoute<ChatRoute>() == true && previous.toRoute<ChatRoute>().chatId == chatId) {
+                                    previous.savedStateHandle[OPEN_SEARCH_KEY] = true
+                                    navController.popBackStack()
+                                } else {
+                                    navController.navigate(ChatRoute(chatId))
+                                    navController.currentBackStackEntry?.savedStateHandle?.set(OPEN_SEARCH_KEY, true)
+                                }
+                            },
                         )
                     }
                     composable<MembersRoute> {
@@ -473,3 +487,5 @@ private fun NavController.syncWith(state: AuthState) {
 
 /** Название чата, куда только что переслали: чат-источник показывает тост. */
 private const val FORWARDED_TO_KEY = "forwarded_to"
+/** Флаг записи чата: открыть в нём поиск (#589), ставит профиль. */
+private const val OPEN_SEARCH_KEY = "open_search"
