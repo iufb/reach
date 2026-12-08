@@ -1284,6 +1284,9 @@ class ChatViewModel @Inject constructor(
             }
     }
 
+    /** Поиск по сообщениям этого чата (треда, топика) (#589). */
+    internal val search = ChatSearch(td, chatId, scope, viewModelScope, onJump = ::jumpTo)
+
     fun jumpTo(messageId: Long) {
         viewModelScope.launch {
             if (history.openAround(messageId)) _scrollTarget.value = messageId

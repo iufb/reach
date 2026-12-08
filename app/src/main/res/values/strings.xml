@@ -974,4 +974,18 @@
     <string name="wallpaper_blur">Blurred</string>
     <string name="wallpaper_sample_incoming">Hi! This is how your chats will look.</string>
     <string name="wallpaper_sample_outgoing">Looks great!</string>
+    <!-- Поиск по чату (#589) -->
+    <string name="chat_search_hint">Search this chat</string>
+    <string name="chat_search_counter">%1$d of %2$d</string>
+    <string name="chat_search_none">No results</string>
+    <string name="chat_search_as_list">Show as List</string>
+    <string name="chat_search_as_chat">Show as Chat</string>
+    <string name="chat_search_older">Previous result</string>
+    <string name="chat_search_newer">Next result</string>
+    <string name="chat_search_close">Close search</string>
+    <plurals name="chat_search_found">
+        <item quantity="one">%d message</item>
+        <item quantity="other">%d messages</item>
+    </plurals>
+    <string name="profile_search_messages">Search Messages</string>
 </resources>

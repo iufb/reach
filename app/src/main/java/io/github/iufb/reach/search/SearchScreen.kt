@@ -210,7 +210,7 @@ internal fun SkeletonResultRow(index: Int, divider: Boolean) {
 private const val SKELETON_RESULTS = 10
 private val RECENT_WIDTH = 76.dp
 private val RECENT_AVATAR = 56.dp
-private val ROW_AVATAR = 40.dp
+internal val ROW_AVATAR = 40.dp
 private val ROW_TEXT_INSET = 16.dp + ROW_AVATAR + 12.dp
 
 /** Подгрузка сообщений, когда до конца списка осталось несколько строк. */
@@ -249,7 +249,7 @@ private fun MessageRow(message: FoundMessage, query: String, divider: Boolean, o
 
 /** Строка результата: аватар, заголовок (справа дата), подпись; разделитель от текста. */
 @Composable
-private fun ResultRow(
+internal fun ResultRow(
     avatar: @Composable () -> Unit,
     title: String,
     subtitle: AnnotatedString?,

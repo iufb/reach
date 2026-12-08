@@ -185,6 +185,9 @@ fun ChatScreen(
     onOpenMessage: (chatId: Long, messageId: Long) -> Unit = { _, _ -> },
     /** «AI-лаборатория» из меню сообщения (#558); `null` — пункта нет (не debug). */
     onOpenAiLab: ((chatId: Long, messageId: Long) -> Unit)? = null,
+    /** Открыть поиск по чату (#589): «Поиск сообщений» в профиле. */
+    openSearch: Boolean = false,
+    onSearchOpened: () -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val startCall = rememberStartCall(onStarted = onOpenCall)
@@ -244,6 +247,14 @@ fun ChatScreen(
     BackHandler(enabled = selection.isNotEmpty(), onBack = viewModel::clearSelection)
     // «Назад» при открытом меню закрывает только меню, а не чат
     BackHandler(enabled = menu != null, onBack = viewModel::closeMenu)
+    val searchState by viewModel.search.state.collectAsStateWithLifecycle()
+    LaunchedEffect(openSearch) {
+        if (openSearch) {
+            viewModel.search.open()
+            onSearchOpened()
+        }
+    }
+    BackHandler(enabled = searchState.active, onBack = viewModel.search::close)
     val replied by viewModel.replied.collectAsStateWithLifecycle()
     val scrollTarget by viewModel.scrollTarget.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
@@ -361,6 +372,8 @@ fun ChatScreen(
     CompositionLocalProvider(LocalMentionHandler provides mentionHandler) {
         ChatContent(
             chat, state, senders, onBack,
+            search = viewModel.search,
+            searchState = searchState,
             canSendStickers = canSendStickers,
             onSendSticker = viewModel::sendSticker,
             header = header,
@@ -592,6 +605,9 @@ private fun ChatContent(
     onJumpToLatest: () -> Unit = {},
     /** Отправка своего сообщения: градиент обоев перетекает (#545). */
     sentMessages: Flow<Unit> = emptyFlow(),
+    /** Поиск по чату (#589); `null` — недоступен (превью). */
+    search: ChatSearch? = null,
+    searchState: ChatSearchState = ChatSearchState(),
 ) {
     val colors = ReachTheme.colors
     val density = LocalDensity.current
@@ -600,7 +616,9 @@ private fun ChatContent(
     var bottomHeight by remember { mutableStateOf(0.dp) }
     // Scaffold больше нет — цвет текста по умолчанию задаём сами (иначе в тёмной теме он серый)
     val emoji = rememberEmojiPanelState()
-    val composerShown = composer != null && chat != null && selectionBar == null
+    val activeSearch = search?.takeIf { searchState.active }
+    val searching = activeSearch != null
+    val composerShown = composer != null && chat != null && selectionBar == null && !searching
     val menuOverlay = remember { MessageMenuOverlayState() }
     val editFlight = rememberEditFlight().takeIf { rememberAnimationsEnabled() }
     val blurPx = with(density) { MENU_BLUR.toPx() }
@@ -658,7 +676,10 @@ private fun ChatContent(
                 skeleton = { ChatSkeleton(skeletonFeed(chat, comments), contentPadding = padding) },
             ) {
                 if (chat != null) {
-                    CompositionLocalProvider(LocalMediaViewport provides viewport) {
+                    CompositionLocalProvider(
+                        LocalMediaViewport provides viewport,
+                        LocalSearchHighlight provides searchState.highlight.takeIf { searching },
+                    ) {
                         MessageList(
                             chat, state, senders, interactions, onLoadOlder, onLoadNewer, onVisibleMessagesChange,
                             Modifier.fillMaxSize().glassSource(), padding, threadRoot, comments,
@@ -669,15 +690,19 @@ private fun ChatContent(
                     }
                 }
             }
+            // Найденное списком — поверх ленты, между шапкой поиска и его панелью (#589)
+            if (activeSearch != null && searchState.asList) {
+                ChatSearchResults(searchState, senders, padding, onSelect = activeSearch::select, onLoadMore = { activeSearch.loadMore() })
+            }
             Column(Modifier.fillMaxWidth().onSizeChanged { topHeight = with(density) { it.height.toDp() } }) {
-                if (selectionBar != null) {
+                when {
                     // Режим выбора — своя шапка поверх ленты
-                    SelectionTopBar(selectionBar)
-                } else {
-                    ChatTopBar(chat, header, senders, scopeTitle, onBack, onOpenProfile, onOpenScheduled)
+                    selectionBar != null -> SelectionTopBar(selectionBar)
+                    activeSearch != null -> ChatSearchTopBar(searchState.query, activeSearch::setQuery, activeSearch::close)
+                    else -> ChatTopBar(chat, header, senders, scopeTitle, onBack, onOpenProfile, onOpenScheduled)
                 }
-                if (pinned != null) PinnedBar(pinned, onPinnedClick)
-                if (retellOffer != null) RetellPill(retellOffer, onRetell, onDismissRetell)
+                if (pinned != null && !searching) PinnedBar(pinned, onPinnedClick)
+                if (retellOffer != null && !searching) RetellPill(retellOffer, onRetell, onDismissRetell)
                 NowPlayingBar(onNowPlayingClick)
             }
             recordingOverlay(bottomHeight)
@@ -689,6 +714,12 @@ private fun ChatContent(
                     unblock != null -> Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                         PillTextButton(stringResource(R.string.unblock), onClick = unblock)
                     }
+                    activeSearch != null -> ChatSearchBottomBar(
+                        searchState,
+                        onOlder = activeSearch::older,
+                        onNewer = activeSearch::newer,
+                        onToggleList = { activeSearch.showList(!searchState.asList) },
+                    )
                     // В режиме выбора поле ввода прячется: внизу действуют над выбранным, а не пишут (#196)
                     composerShown && composer != null -> Composer(composer, senders, emoji)
                     selectionBar != null -> SelectionBottomBar(selectionBar)

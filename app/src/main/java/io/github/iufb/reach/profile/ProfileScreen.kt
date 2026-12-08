@@ -121,6 +121,8 @@ fun ProfileScreen(
     onOpenCall: () -> Unit = {},
     /** Вышли из группы или удалили её. */
     onLeft: () -> Unit = onBack,
+    /** «Поиск сообщений» в «ещё» (#589): открыть чат с поиском; `null` — пункта нет. */
+    onSearchInChat: ((chatId: Long) -> Unit)? = null,
     viewModel: ProfileViewModel = hiltViewModel(),
     gallery: GalleryViewModel = hiltViewModel(),
 ) {
@@ -180,6 +182,7 @@ fun ProfileScreen(
                 else current.title.ifBlank { stringResource(R.string.chat_deleted_account) }
                 val more = moreActions(
                     current,
+                    onSearch = onSearchInChat?.let { search -> { search(viewModel.chatId) } },
                     onEdit = { editingContact = true },
                     onRemoveContact = viewModel::removeContact,
                     onConfirm = { confirm = it },
@@ -491,11 +494,13 @@ private class SectionRow(@StringRes val title: Int, @DrawableRes val icon: Int, 
 @Composable
 private fun moreActions(
     profile: Profile,
+    onSearch: (() -> Unit)?,
     onEdit: () -> Unit,
     onRemoveContact: () -> Unit,
     onConfirm: (Confirm) -> Unit,
     onUnblock: () -> Unit,
 ): List<SheetAction> = buildList {
+    if (onSearch != null) add(SheetAction(stringResource(R.string.profile_search_messages), onClick = onSearch))
     if (profile.isContact == false) add(SheetAction(stringResource(R.string.contact_add), onClick = onEdit))
     if (profile.isContact == true) add(SheetAction(stringResource(R.string.contact_remove), destructive = true, onClick = onRemoveContact))
     when (profile.isBlocked) {
