@@ -95,8 +95,19 @@ sealed interface ReactionKey {
     data object Paid : ReactionKey
 }
 
-/** Реакция под сообщением: сколько раз поставлена и стоит ли среди них своя. */
-data class Reaction(val key: ReactionKey, val count: Int, val isChosen: Boolean)
+/**
+ * Реакция под сообщением: сколько раз поставлена и стоит ли среди них своя. [recentSenders] — до трёх
+ * последних поставивших (TDLib отдаёт их в личках и группах, не в каналах).
+ */
+data class Reaction(
+    val key: ReactionKey,
+    val count: Int,
+    val isChosen: Boolean,
+    val recentSenders: List<Sender> = emptyList(),
+) {
+    /** Все поставившие известны — в чипе их аватарки вместо числа, как в Telegram iOS (#588). */
+    val showsSenders: Boolean get() = recentSenders.isNotEmpty() && recentSenders.size == count
+}
 
 internal fun TdApi.ReactionType.toKey(): ReactionKey = when (this) {
     is TdApi.ReactionTypeEmoji -> ReactionKey.Emoji(emoji)
@@ -104,8 +115,10 @@ internal fun TdApi.ReactionType.toKey(): ReactionKey = when (this) {
     else -> ReactionKey.Paid
 }
 
-internal fun TdApi.MessageInteractionInfo?.toReactions(): List<Reaction> =
-    this?.reactions?.reactions?.map { Reaction(it.type.toKey(), it.totalCount, it.isChosen) }.orEmpty()
+internal fun TdApi.MessageInteractionInfo?.toReactions(chatId: Long): List<Reaction> =
+    this?.reactions?.reactions?.map {
+        Reaction(it.type.toKey(), it.totalCount, it.isChosen, it.recentSenderIds.orEmpty().map { s -> s.toSender(chatId) })
+    }.orEmpty()
 
 internal fun TdApi.Message.toModel() = Message(
     id = id,
@@ -128,7 +141,7 @@ internal fun TdApi.Message.toModel() = Message(
     editDate = editDate,
     forwardedFrom = forwardInfo?.origin?.toAuthor(),
     mediaAlbumId = mediaAlbumId,
-    reactions = interactionInfo.toReactions(),
+    reactions = interactionInfo.toReactions(chatId),
     isPinned = isPinned,
     hasComments = isChannelPost && interactionInfo?.replyInfo != null,
     replyCount = interactionInfo?.replyInfo?.replyCount ?: 0,
