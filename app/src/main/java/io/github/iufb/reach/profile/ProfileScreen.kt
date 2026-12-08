@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -211,22 +210,25 @@ fun ProfileScreen(
     // Шапка (первый элемент сетки) ушла под бар — в баре проявляется компактный заголовок
     var headerHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val collapsed by remember {
-        derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > headerHeight - topInsetPx }
+        derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > headerHeight * COLLAPSE_FRACTION }
     }
     val titleAlpha by animateFloatAsState(if (collapsed) 1f else 0f, tween(TITLE_FADE_MS), label = "title")
     // Переключатель ушёл под шапку — его копия прилипает под ней (#599)
     val pinned by remember {
         derivedStateOf {
-            val item = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == SWITCHER_KEY }
-            if (item != null) item.offset.y < topInsetPx else grid.firstVisibleItemIndex > SWITCHER_INDEX
+            // Смещения элементов считаются от края отступа сетки, а не от верха экрана
+            val info = grid.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.key == SWITCHER_KEY }
+            if (item != null) item.offset.y - info.viewportStartOffset < topInsetPx else grid.firstVisibleItemIndex > SWITCHER_INDEX
         }
     }
     // Месяц первого видимого элемента — плашка под липким переключателем
     val stickyMonth by remember(page) {
         derivedStateOf {
             val ids = page?.messages?.associateBy { it.id }.orEmpty()
-            grid.layoutInfo.visibleItemsInfo
-                .firstOrNull { it.offset.y + it.size.height > topInsetPx + switcherPx(density) }
+            val info = grid.layoutInfo
+            info.visibleItemsInfo
+                .firstOrNull { it.offset.y - info.viewportStartOffset + it.size.height > topInsetPx + switcherPx(density) }
                 ?.let { galleryMessageId(it.key) }
                 ?.let { ids[it]?.date }
         }
@@ -246,10 +248,8 @@ fun ProfileScreen(
                 val saved = scrollMemory[tab]
                 when {
                     saved != null && wasPinned -> grid.scrollToItem(saved.first, saved.second)
-                    wasPinned -> {
-                        grid.scrollToItem(SWITCHER_INDEX)
-                        grid.scrollBy(-topInsetPx.toFloat())
-                    }
+                    // Переключатель встаёт сразу под баром — там, где был прилипший
+                    wasPinned -> grid.scrollToItem(SWITCHER_INDEX)
                 }
             }
         }
@@ -306,7 +306,7 @@ fun ProfileScreen(
                             columns = if (zoomIn) MEDIA_COLUMNS else MEDIA_COLUMNS_DENSE
                         },
                     contentPadding = PaddingValues(
-                        top = statusBar + HEADER_TOP,
+                        top = statusBar + TopBarHeight + HEADER_TOP,
                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (selection != null) 88.dp else 16.dp,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(io.github.iufb.reach.gallery.MEDIA_GAP),
@@ -375,7 +375,7 @@ fun ProfileScreen(
                         Modifier
                             .fillMaxWidth()
                             .offset { IntOffset(0, topInsetPx) }
-                            .background(colors.groupedBackground.copy(alpha = PINNED_ALPHA)),
+                            .background(colors.groupedBackground),
                     ) {
                         SectionSwitcher(
                             selected,
@@ -747,7 +747,8 @@ private const val SWITCHER_INDEX = 3
 private const val MEDIA_COLUMNS = 3
 private const val MEDIA_COLUMNS_DENSE = 5
 private const val TITLE_FADE_MS = 180
-private const val PINNED_ALPHA = 0.96f
+/** Какая доля шапки ушла под бар, чтобы в нём проявился компактный заголовок. */
+private const val COLLAPSE_FRACTION = 0.6f
 private const val PINCH_IN = 1.25f
 private const val PINCH_OUT = 0.8f
 private val SWIPE_THRESHOLD = 72.dp

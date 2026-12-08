@@ -211,7 +211,11 @@ class GalleryViewModel @Inject constructor(
             runCatching {
                 td.send(TdApi.SearchChatMessages(chatId, null, trimmed, null, 0, 0, PAGE_SIZE, tab.filter()))
             }.onSuccess { found ->
-                val page = TabPage(found.messages.map { it.toModel() }, loading = false, reachedEnd = true)
+                // Сервер ищет по началу слов: «test» не находит «InterTest.ttf». Добавляем совпадения
+                // по подстроке среди уже загруженного в разделе
+                val local = _pages.value[tab]?.messages.orEmpty().filter { it.matches(trimmed) }
+                val messages = (found.messages.map { it.toModel() } + local).distinctBy { it.id }.sortedByDescending { it.id }
+                val page = TabPage(messages, loading = false, reachedEnd = true)
                 _search.update { current -> if (current?.query == query && current.tab == tab) current.copy(page = page) else current }
             }.onFailure {
                 if (it is CancellationException) throw it
@@ -333,4 +337,12 @@ internal fun Message.plainText(): String = when (val body = content) {
     is MessageBody.Audio -> body.caption.text
     is MessageBody.Document -> body.caption.text
     else -> ""
+}
+
+/** Совпадает ли сообщение с запросом по подстроке: текст, подпись, имя файла, ссылка превью. */
+private fun Message.matches(query: String): Boolean {
+    val name = (content as? MessageBody.Document)?.document?.fileName.orEmpty()
+    val preview = (content as? MessageBody.Text)?.preview
+    return listOf(plainText(), name, preview?.title.orEmpty(), preview?.url.orEmpty())
+        .any { it.contains(query, ignoreCase = true) }
 }
