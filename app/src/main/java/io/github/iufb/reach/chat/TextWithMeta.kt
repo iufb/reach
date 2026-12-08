@@ -8,6 +8,7 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutIdParentData
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
@@ -100,8 +101,8 @@ private class TextWithMetaPolicy(private val holder: TextLayoutHolder, private v
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
         measurables.text.maxIntrinsicHeight(width) + measurables.meta.maxIntrinsicHeight(Constraints.Infinity)
 
-    private val List<IntrinsicMeasurable>.text get() = first { it.layoutId == TEXT_ID }
-    private val List<IntrinsicMeasurable>.meta get() = first { it.layoutId == META_ID }
+    private val List<IntrinsicMeasurable>.text get() = first { it.id == TEXT_ID }
+    private val List<IntrinsicMeasurable>.meta get() = first { it.id == META_ID }
 }
 
 /** Последняя строка текста: где кончается, где её базовая линия, справа ли налево. */
@@ -142,6 +143,9 @@ internal fun placeMeta(
     val width = maxOf(textWidth, metaWidth, minWidth).coerceAtMost(maxWidth)
     return MetaPlacement(width, textHeight + metaHeight, width - metaWidth, textHeight, inline = false)
 }
+
+/** layoutId ребёнка; у IntrinsicMeasurable нет свойства layoutId, только parentData. */
+internal val IntrinsicMeasurable.id: Any? get() = (parentData as? LayoutIdParentData)?.layoutId
 
 private const val TEXT_ID = "text"
 private const val META_ID = "meta"
