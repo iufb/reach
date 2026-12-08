@@ -58,7 +58,6 @@ import io.github.iufb.reach.chats.RichText
 import io.github.iufb.reach.chats.SpanKind
 import io.github.iufb.reach.chats.withoutRedundantVs16
 import io.github.iufb.reach.ui.theme.LocalMonospace
-import androidx.compose.ui.unit.TextUnit
 
 /** Текст сообщения с форматированием; ссылки открываются по тапу (LocalUriHandler). */
 @Composable
@@ -66,8 +65,8 @@ internal fun RichTextView(
     text: RichText,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
-    /** Невидимый заполнитель такой ширины в конце текста — место под время сообщения. */
-    trailingSpace: TextUnit? = null,
+    /** Раскладка текста — по ней пузырь ставит время (#591). */
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     /** Сторона кастомного эмодзи в em шрифта. */
     customEmojiEm: Float = CUSTOM_EMOJI_EM,
 ) {
@@ -92,19 +91,10 @@ internal fun RichTextView(
     }
     // Пыль видна, пока текст скрыт и пока идёт волна раскрытия
     val dust = hasSpoilers && (!revealed || reveal.value < 1f)
-    val annotated = remember(text, colors, mentions, hide, trailingSpace) {
-        val base = text.toAnnotatedString(colors, mentions = mentions, spoilers = spoilers, inlineEmoji = true)
-        if (trailingSpace == null) base else buildAnnotatedString {
-            append(base)
-            appendInlineContent(TRAILING_SPACE_KEY, " ")
-        }
+    val annotated = remember(text, colors, mentions, hide) {
+        text.toAnnotatedString(colors, mentions = mentions, spoilers = spoilers, inlineEmoji = true)
     }
-    val inlineContent = remember(text, trailingSpace, customEmojiEm) {
-        val emoji = customEmojiContent(text, customEmojiEm)
-        if (trailingSpace == null) emoji else emoji + (TRAILING_SPACE_KEY to InlineTextContent(
-            Placeholder(trailingSpace, 1.em, PlaceholderVerticalAlign.TextBottom),
-        ) {})
-    }
+    val inlineContent = remember(text, customEmojiEm) { customEmojiContent(text, customEmojiEm) }
     val uriHandler = LocalUriHandler.current
     val safeHandler = remember(uriHandler) { SafeUriHandler(uriHandler) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -116,14 +106,15 @@ internal fun RichTextView(
             ),
             style = style,
             inlineContent = inlineContent,
-            onTextLayout = { layout = it },
+            onTextLayout = {
+                layout = it
+                onTextLayout?.invoke(it)
+            },
         )
     }
 }
 
 /** Вставки для кастомных эмодзи текста: квадрат чуть больше строки, по центру строки. */
-private const val TRAILING_SPACE_KEY = "reach:trailing-space"
-
 private fun customEmojiContent(text: RichText, em: Float): Map<String, InlineTextContent> =
     text.spans.mapNotNull { (it.kind as? SpanKind.CustomEmoji)?.id }.distinct().associate { id ->
         customEmojiKey(id) to InlineTextContent(

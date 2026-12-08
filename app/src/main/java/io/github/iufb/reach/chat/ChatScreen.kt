@@ -156,8 +156,6 @@ import io.github.iufb.reach.ui.components.glass
 import java.time.LocalDate
 import java.time.ZoneId
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.geometry.Rect
@@ -1329,8 +1327,8 @@ private fun MessageBubble(
     }
     // Эффекты реакций и эмодзи выходят за пузырь — рисуем элемент поверх соседей
     val hasEffect = interactions.reactionEffect?.first == message.id || interactions.emojiEffects.any { it.messageId == message.id }
-    // Время и галочки в строке текста, если там есть место (как в Telegram iOS): в конец текста
-    // встаёт невидимый заполнитель их ширины — не влезает в последнюю строку, переносится на новую
+    // Время и галочки в последней строке текста, если там есть место (как в Telegram iOS), иначе
+    // сразу под текстом — раскладывает TextWithMeta (#591)
     val body = message.content
     val inlineMeta = !bare && album.size <= 1 && body is MessageBody.Text && body.preview == null &&
         body.bigEmojiCount() == 0 && message.reactions.isEmpty()
@@ -1411,11 +1409,15 @@ private fun MessageBubble(
                 }
                 val timeLabel = messageTimeLabel(message)
                 if (inlineMeta) {
-                    val metaWidth = metaWidth(timeLabel, withStatus = outgoing)
-                    Box(Modifier.fillMaxWidth()) {
-                        MessageContent(message, interactions, trailingSpace = metaWidth)
-                        MessageMeta(timeLabel, message, outgoing, read, metaColor, Modifier.align(Alignment.BottomEnd).offset(y = 3.dp))
-                    }
+                    // Время на последней строке или сразу под текстом, без пустой строки (#591)
+                    TextWithMeta(
+                        text = { modifier, onTextLayout ->
+                            RichTextView((body as MessageBody.Text).text, modifier, onTextLayout = onTextLayout)
+                        },
+                        meta = { modifier -> MessageMeta(timeLabel, message, outgoing, read, metaColor, modifier) },
+                        modifier = Modifier.fillMaxWidth(),
+                        gap = META_SPACING,
+                    )
                 } else {
                     if (album.size > 1) AlbumContent(album, interactions) else MessageContent(message, interactions)
                     ReactionChips(message.reactions, onClick = reactionClick(message, interactions))
@@ -1499,19 +1501,6 @@ private fun MessageMeta(time: String, message: Message, outgoing: Boolean, read:
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(META_GAP), verticalAlignment = Alignment.CenterVertically) {
         Text(time, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
         if (outgoing) SendingStatus(message.sendingState, read, color)
-    }
-}
-
-/** Ширина [MessageMeta] с отступом от текста — столько места оставляет заполнитель в конце текста. */
-@Composable
-private fun metaWidth(time: String, withStatus: Boolean): TextUnit {
-    val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.labelSmall
-    val density = LocalDensity.current
-    return remember(time, withStatus, style, density) {
-        val text = with(density) { measurer.measure(time, style).size.width.toDp() }
-        val status = if (withStatus) META_GAP + STATUS_ICON else 0.dp
-        with(density) { (text + status + META_SPACING).toSp() }
     }
 }
 
@@ -1698,8 +1687,6 @@ private fun CommentsBar(message: Message, senders: Map<Sender, SenderInfo>, onCl
 private fun MessageContent(
     message: Message,
     interactions: MessageInteractions,
-    /** Место под время в конце текста; `null` — время рисуется отдельной строкой. */
-    trailingSpace: TextUnit? = null,
 ) {
     when (val body = message.content) {
         is MessageBody.Text -> {
@@ -1718,7 +1705,7 @@ private fun MessageContent(
                     customEmojiEm = BIG_CUSTOM_EMOJI_EM,
                 )
             } else {
-                RichTextView(body.text, trailingSpace = trailingSpace)
+                RichTextView(body.text)
                 body.preview?.let { LinkPreviewCard(it) }
             }
         }
