@@ -20,13 +20,15 @@ internal data class BubbleStyle(
     val onAccent: Color,
     /** Подписи: размер файла, длительность, исполнитель. */
     val secondary: Color,
+    /** Цвет самого пузыря: обводка аватарок в чипе реакции (#588). */
+    val background: Color,
 )
 
 internal fun ReachColors.bubbleStyle(outgoing: Boolean) = if (outgoing) {
     // Ночью мета исходящего светлая — значок на ней цветом самого пузыря
-    BubbleStyle(bubbleOutgoingMeta, if (isDark) bubbleOutgoing else onAccent, bubbleOutgoingMeta)
+    BubbleStyle(bubbleOutgoingMeta, if (isDark) bubbleOutgoing else onAccent, bubbleOutgoingMeta, bubbleOutgoing)
 } else {
-    BubbleStyle(accent, onAccent, bubbleIncomingMeta)
+    BubbleStyle(accent, onAccent, bubbleIncomingMeta, bubbleIncoming)
 }
 
 internal val LocalBubbleStyle = compositionLocalOf<BubbleStyle?> { null }

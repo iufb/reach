@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1045,7 +1046,10 @@ private fun MessageList(
     }
     Box(Modifier.fillMaxSize()) {
     // reverseLayout: индекс 0 — самое новое сообщение, внизу экрана
-    CompositionLocalProvider(LocalListTopInset provides contentPadding.calculateTopPadding()) {
+    CompositionLocalProvider(
+        LocalListTopInset provides contentPadding.calculateTopPadding(),
+        LocalReactionSenders provides senders,
+    ) {
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -1356,7 +1360,7 @@ private fun MessageBubble(
             SelectionCheck(message.id in interactions.selection)
         }
         Box(contentAlignment = Alignment.Center) {
-            Column(
+            BubbleColumn(
                 modifier = Modifier
                     // Играющий кружок увеличивается почти на всю ширину экрана (#512)
                     .widthIn(max = if (message.content is MessageBody.VideoNote) Dp.Unspecified else 320.dp)
@@ -1420,21 +1424,25 @@ private fun MessageBubble(
                     )
                 } else {
                     if (album.size > 1) AlbumContent(album, interactions) else MessageContent(message, interactions)
-                    ReactionChips(message.reactions, onClick = reactionClick(message, interactions))
-                    MessageMeta(
-                        timeLabel, message, outgoing, read, metaColor,
-                        Modifier
-                        .align(Alignment.End)
-                        .then(
-                            if (bare) {
-                                Modifier
-                                    .background(colors.serviceBubble, CircleShape)
-                                    .padding(horizontal = BARE_META_INSET, vertical = 2.dp)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    )
+                    if (bare) {
+                        ReactionChips(message.reactions, onClick = reactionClick(message, interactions))
+                        MessageMeta(
+                            timeLabel, message, outgoing, read, metaColor,
+                            Modifier
+                                .bubbleFooter()
+                                .wrapContentWidth(Alignment.End)
+                                .background(colors.serviceBubble, CircleShape)
+                                .padding(horizontal = BARE_META_INSET, vertical = 2.dp),
+                        )
+                    } else {
+                        // Чипы и время одним рядом, время у правого края пузыря (#588)
+                        ReactionsWithMeta(
+                            chips = { ReactionChipList(message.reactions, reactionClick(message, interactions)) },
+                            meta = { modifier -> MessageMeta(timeLabel, message, outgoing, read, metaColor, modifier) },
+                            modifier = Modifier.bubbleFooter(),
+                            metaGap = META_SPACING,
+                        )
+                    }
                 }
             }
             // Эффект своей реакции — поверх пузыря, не меняя его размер
