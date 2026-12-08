@@ -79,6 +79,23 @@ class MediaExport @Inject constructor(
         null
     }
 
+    /**
+     * «Поделиться» любым файлом (документ, голосовое, трек) — из профиля (#597).
+     * Пустой [mimeType] — любой тип; `null` — файл не удалось скачать.
+     */
+    suspend fun shareFile(file: TdFile, mimeType: String): Intent? = runCatching {
+        val source = File(files.awaitDownloaded(file.id))
+        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", source)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(mimeType.ifBlank { "*/*" })
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }.getOrElse {
+        Log.w(TAG, "share file failed", it)
+        null
+    }
+
     private fun mimeType(file: File, isVideo: Boolean): String = when (file.extension.lowercase()) {
         "png" -> "image/png"
         "webp" -> "image/webp"

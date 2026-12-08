@@ -133,6 +133,10 @@ internal fun AnnotatedString.withHighlight(query: String, color: Color): Annotat
     return builder.toAnnotatedString()
 }
 
+/** Цвет подсветки совпадений поиска (#589) — и в профиле (#597). */
+@Composable
+internal fun searchHighlightColor(): Color = if (ReachTheme.colors.isDark) SEARCH_HIGHLIGHT_DARK else SEARCH_HIGHLIGHT
+
 private val SEARCH_HIGHLIGHT = Color(0xFFFFE066)
 private val SEARCH_HIGHLIGHT_DARK = Color(0x99B8860B)
 
