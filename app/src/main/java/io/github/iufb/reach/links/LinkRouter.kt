@@ -43,7 +43,7 @@ enum class LinkMessage { RequestSent, Invalid }
 
 /**
  * Внутренние ссылки Telegram (PRODUCT.md §4.6): `t.me/+…` / `t.me/joinchat/…` — приглашения,
- * `t.me/username` — публичные чаты, `t.me/username/123` — сообщения, `t.me/addstickers/<name>` —
+ * `t.me/username` — публичные чаты, `t.me/username/123` — сообщения, `t.me/bot?start=…` — старт бота, `t.me/addstickers/<name>` —
  * лист пака. Разбор — `getInternalLinkType`, всё остальное открывается снаружи. Общий вход для ссылок из сообщений и из других приложений.
  */
 @HiltViewModel
@@ -92,6 +92,14 @@ class LinksViewModel @Inject constructor(
             }
         }
         is TdApi.InternalLinkTypePublicChat -> LinkEvent.OpenChat(td.send(TdApi.SearchPublicChat(type.chatUsername)).id)
+        // `t.me/<bot>?start=…` («Start bot» на сайтах): бот получает /start с параметром, мы открываем чат.
+        // Кнопки «Старт» в чате нет, поэтому шлём сразу и при autostart = false — пользователь уже нажал её на сайте.
+        is TdApi.InternalLinkTypeBotStart -> {
+            val chat = td.send(TdApi.SearchPublicChat(type.botUsername))
+            val botId = (chat.type as? TdApi.ChatTypePrivate)?.userId
+            if (botId != null) runCatching { td.send(TdApi.SendBotStartMessage(botId, chat.id, type.startParameter)) }
+            LinkEvent.OpenChat(chat.id)
+        }
         is TdApi.InternalLinkTypeMessage -> {
             val info = td.send(TdApi.GetMessageLinkInfo(type.url))
             if (info.chatId == 0L) LinkEvent.Message(LinkMessage.Invalid) else LinkEvent.OpenChat(info.chatId, info.message?.id ?: 0)
