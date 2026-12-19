@@ -632,7 +632,7 @@ private fun FilePage(
                 GroupedCell(
                     stringResource(R.string.attach_pick_files),
                     onClick = onFiles,
-                    icon = { Icon(painterResource(R.drawable.ic_document), contentDescription = null, Modifier.size(24.dp), tint = colors.accent) },
+                    icon = { Icon(painterResource(R.drawable.ic_folder), contentDescription = null, Modifier.size(24.dp), tint = colors.accent) },
                     accent = true,
                     chevron = false,
                     divider = false,
@@ -849,7 +849,7 @@ private fun MonthLabel(photos: List<RecentPhoto>, grid: LazyGridState, visible: 
 @Composable
 private fun AttachTabs(actions: AttachActions, page: AttachPage, onPage: (AttachPage) -> Unit, onPoll: (() -> Unit) -> Unit) {
     val gallery = TabItem(painterResource(R.drawable.ic_photo), stringResource(R.string.attach_gallery))
-    val file = TabItem(painterResource(R.drawable.ic_document), stringResource(R.string.attach_file))
+    val file = TabItem(painterResource(R.drawable.ic_folder), stringResource(R.string.attach_file))
     val poll = actions.onPoll?.let { TabItem(painterResource(R.drawable.ic_poll), stringResource(R.string.attach_poll)) }
     ReachTabBar(
         items = listOfNotNull(gallery, file, poll),
