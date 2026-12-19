@@ -2,7 +2,6 @@ package io.github.iufb.reach.chats
 
 import io.github.iufb.reach.ui.components.LocalToasts
 import android.content.res.Configuration
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -92,6 +91,7 @@ import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import io.github.iufb.reach.ui.components.LoadingIndicator
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 @Composable
 fun ChatsScreen(
@@ -359,7 +359,7 @@ private fun ChatList(
         if (chats == null) {
             if (skeleton) {
                 items(skeletonRows, key = { "skeleton:$it" }, contentType = { "skeleton" }) { index ->
-                    SkeletonChatRow(index, Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = tween(SkeletonFadeMs)))
+                    SkeletonChatRow(index, Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = ReachMotion.fastTween()))
                 }
             }
             return@LazyColumn
@@ -373,14 +373,14 @@ private fun ChatList(
                 onClick = { onChatClick(chat.id) },
                 onLongClick = { onChatLongClick(chat.id) },
                 // Строки проявляются поверх уходящего скелетона
-                modifier = Modifier.animateItem(fadeInSpec = tween(SkeletonFadeMs), placementSpec = null, fadeOutSpec = null),
+                modifier = Modifier.animateItem(fadeInSpec = ReachMotion.fastTween(), placementSpec = null, fadeOutSpec = null),
             )
         }
         if (loadingMore) {
             items(LOAD_MORE_SKELETON_ROWS, key = { "loading:$it" }, contentType = { "skeleton" }) { index ->
                 SkeletonChatRow(
                     index,
-                    Modifier.animateItem(fadeInSpec = tween(SkeletonFadeMs), placementSpec = null, fadeOutSpec = tween(SkeletonFadeMs)),
+                    Modifier.animateItem(fadeInSpec = ReachMotion.fastTween(), placementSpec = null, fadeOutSpec = ReachMotion.fastTween()),
                 )
             }
         }

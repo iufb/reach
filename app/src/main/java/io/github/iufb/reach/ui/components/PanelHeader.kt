@@ -1,7 +1,6 @@
 package io.github.iufb.reach.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /**
  * Шапка панелей стикеров и эмодзи, как в Telegram iOS (#456): сверху ряд значков (паки, категории), под ним
@@ -79,7 +79,7 @@ fun rememberPanelStripScroll(header: PanelHeader, stripHeight: Dp, searching: Bo
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (searchingNow) return Offset.Zero
                 when {
-                    available.y > 0f && header.strip.targetValue != 0f -> scope.launch { header.strip.animateTo(0f, tween(STRIP_SHOW_MS)) }
+                    available.y > 0f && header.strip.targetValue != 0f -> scope.launch { header.strip.animateTo(0f, ReachMotion.fastTween()) }
                     available.y < 0f -> scope.launch { header.strip.snapTo((header.strip.value + available.y).coerceIn(-stripPx, 0f)) }
                 }
                 return Offset.Zero
@@ -102,4 +102,3 @@ fun Modifier.panelSearch(header: PanelHeader, stripHeightPx: Int, searching: Boo
     .offset { IntOffset(0, if (searching) 0 else stripHeightPx - header.contentScroll()) }
     .onSizeChanged { header.searchHeight = it.height }
 
-private const val STRIP_SHOW_MS = 180

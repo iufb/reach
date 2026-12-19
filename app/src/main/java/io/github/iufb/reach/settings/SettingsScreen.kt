@@ -4,7 +4,6 @@ import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +72,7 @@ import androidx.compose.ui.graphics.Shape
 import io.github.iufb.reach.ui.ExpressiveFlags
 import io.github.iufb.reach.ui.shapes.PolygonShape
 import io.github.iufb.reach.ui.shapes.ReachShapes
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /**
  * Настройки как в Telegram iOS: крупная шапка с аватаром, именем и номером, ниже — сгруппированные
@@ -120,7 +120,7 @@ fun SettingsScreen(
     // Низ шапки профиля в координатах прокрутки: когда он ушёл под бар, имя показывается в баре
     var headerBottom by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val collapsed by remember { derivedStateOf { scroll.value > headerBottom - with(density) { topInset.roundToPx() } } }
-    val titleAlpha by animateFloatAsState(if (collapsed) 1f else 0f, tween(TITLE_FADE_MS), label = "title")
+    val titleAlpha by animateFloatAsState(if (collapsed) 1f else 0f, ReachMotion.fastTween(), label = "title")
 
     // В хосте вкладок — общее стекло с единственным таббаром (#395)
     GlassScope(shareParent = true) {
@@ -306,4 +306,3 @@ private val SKELETON_SECTIONS = listOf(1, 5, 2)
 /** Стандартный текстовый шрифт, когда свой не выбран. */
 private const val INTER = "Inter"
 private val AVATAR = 100.dp
-private const val TITLE_FADE_MS = 180

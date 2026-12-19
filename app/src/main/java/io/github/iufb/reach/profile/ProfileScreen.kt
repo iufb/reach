@@ -9,7 +9,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -110,6 +109,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /** Подтверждение в листе: выйти из группы, удалить её, заблокировать пользователя. */
 private enum class Confirm { Leave, Delete, Block }
@@ -215,7 +215,7 @@ fun ProfileScreen(
     val collapsed by remember {
         derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > headerHeight * COLLAPSE_FRACTION }
     }
-    val titleAlpha by animateFloatAsState(if (collapsed) 1f else 0f, tween(TITLE_FADE_MS), label = "title")
+    val titleAlpha by animateFloatAsState(if (collapsed) 1f else 0f, ReachMotion.fastTween(), label = "title")
     // Переключатель ушёл под шапку — его копия прилипает под ней (#599)
     val pinned by remember {
         derivedStateOf {
@@ -755,7 +755,6 @@ private const val SWITCHER_KEY = "switcher"
 private const val SWITCHER_INDEX = 3
 private const val MEDIA_COLUMNS = 3
 private const val MEDIA_COLUMNS_DENSE = 5
-private const val TITLE_FADE_MS = 180
 /** Какая доля шапки ушла под бар, чтобы в нём проявился компактный заголовок. */
 private const val COLLAPSE_FRACTION = 0.6f
 private const val SECTION_LOAD_WAIT_MS = 3_000L

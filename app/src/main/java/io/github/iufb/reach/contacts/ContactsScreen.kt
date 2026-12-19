@@ -3,7 +3,6 @@ package io.github.iufb.reach.contacts
 import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +69,7 @@ import io.github.iufb.reach.ui.components.TopBarHeight
 import io.github.iufb.reach.ui.components.glassSource
 import io.github.iufb.reach.ui.components.rememberSkeletonVisible
 import io.github.iufb.reach.ui.theme.ReachTheme
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /** Вкладка «Контакты»: поиск, список, «+» — добавить по номеру. */
 @Composable
@@ -164,7 +164,7 @@ private fun ContactsList(
                         items(SkeletonUserRows, key = { "skeleton:$it" }, contentType = { "skeleton" }) { index ->
                             SkeletonUserRow(
                                 index,
-                                Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = tween(SkeletonFadeMs)),
+                                Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = ReachMotion.fastTween()),
                                 divider = index < SkeletonUserRows - 1,
                             )
                         }
@@ -181,7 +181,7 @@ private fun ContactsList(
                         UserRow(
                             user,
                             onClick = { viewModel.open(user) },
-                            modifier = Modifier.animateItem(fadeInSpec = tween(SkeletonFadeMs), placementSpec = null, fadeOutSpec = null),
+                            modifier = Modifier.animateItem(fadeInSpec = ReachMotion.fastTween(), placementSpec = null, fadeOutSpec = null),
                             divider = user != current.last(),
                         )
                     }

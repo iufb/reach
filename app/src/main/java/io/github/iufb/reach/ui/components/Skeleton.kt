@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -37,6 +36,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.delay
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /**
  * Блик скелетона. Фаза берётся из часов кадров, а положение — в координатах окна, поэтому блик
@@ -110,7 +110,7 @@ fun rememberSkeletonVisible(loading: Boolean): Boolean {
 @Composable
 fun DelayedSkeleton(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val visible = rememberSkeletonVisible(true)
-    val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(SkeletonFadeMs), label = "skeletonAlpha")
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, ReachMotion.fastTween(), label = "skeletonAlpha")
     Box(modifier.graphicsLayer { this.alpha = alpha }, content = content)
 }
 
@@ -140,7 +140,7 @@ fun SkeletonCrossfade(
             if (initialState == SkeletonPhase.Blank) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
-                fadeIn(tween(SkeletonFadeMs)) togetherWith fadeOut(tween(SkeletonFadeMs))
+                fadeIn(ReachMotion.fastTween()) togetherWith fadeOut(ReachMotion.fastTween())
             }
         },
         label = "skeleton",
@@ -156,8 +156,6 @@ fun SkeletonCrossfade(
 /** Задержка показа скелетона: быстрее этого данные приходят из кэша TDLib. */
 const val SkeletonDelayMs = 100L
 
-/** Длительность crossfade скелетон → содержимое. */
-const val SkeletonFadeMs = 180
 
 /** Стабильная «случайная» доля ширины для заглушки номер [index]: без «забора» из одинаковых полосок. */
 fun skeletonFraction(index: Int, min: Float, max: Float): Float {

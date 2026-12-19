@@ -3,8 +3,6 @@ package io.github.iufb.reach.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -13,6 +11,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.toRoute
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /**
  * Переходы как в Telegram iOS (#245): новый экран въезжает справа целиком, предыдущий уезжает влево
@@ -25,36 +24,36 @@ internal typealias NavScope = AnimatedContentTransitionScope<NavBackStackEntry>
 internal val navEnter: NavScope.() -> EnterTransition = {
     when (kind()) {
         Kind.Tab -> EnterTransition.None
-        Kind.Auth -> fadeIn(tween(FADE_MS))
+        Kind.Auth -> fadeIn(ReachMotion.fastTween())
         Kind.AuthStep -> authStepEnter(forward = true)
-        Kind.Push -> slideInHorizontally(tween(SLIDE_MS, easing = IOS_EASING)) { it }
+        Kind.Push -> slideInHorizontally(ReachMotion.iosSlide()) { it }
     }
 }
 
 internal val navExit: NavScope.() -> ExitTransition = {
     when (kind()) {
         Kind.Tab -> ExitTransition.None
-        Kind.Auth -> fadeOut(tween(FADE_MS))
+        Kind.Auth -> fadeOut(ReachMotion.fastTween())
         Kind.AuthStep -> authStepExit(forward = true)
-        Kind.Push -> slideOutHorizontally(tween(SLIDE_MS, easing = IOS_EASING)) { -(it * PARALLAX).toInt() }
+        Kind.Push -> slideOutHorizontally(ReachMotion.iosSlide()) { -(it * PARALLAX).toInt() }
     }
 }
 
 internal val navPopEnter: NavScope.() -> EnterTransition = {
     when (kind()) {
         Kind.Tab -> EnterTransition.None
-        Kind.Auth -> fadeIn(tween(FADE_MS))
+        Kind.Auth -> fadeIn(ReachMotion.fastTween())
         Kind.AuthStep -> authStepEnter(forward = false)
-        Kind.Push -> slideInHorizontally(tween(SLIDE_MS, easing = IOS_EASING)) { -(it * PARALLAX).toInt() }
+        Kind.Push -> slideInHorizontally(ReachMotion.iosSlide()) { -(it * PARALLAX).toInt() }
     }
 }
 
 internal val navPopExit: NavScope.() -> ExitTransition = {
     when (kind()) {
         Kind.Tab -> ExitTransition.None
-        Kind.Auth -> fadeOut(tween(FADE_MS))
+        Kind.Auth -> fadeOut(ReachMotion.fastTween())
         Kind.AuthStep -> authStepExit(forward = false)
-        Kind.Push -> slideOutHorizontally(tween(SLIDE_MS, easing = IOS_EASING)) { it }
+        Kind.Push -> slideOutHorizontally(ReachMotion.iosSlide()) { it }
     }
 }
 
@@ -85,7 +84,7 @@ private fun NavBackStackEntry.isTab(): Boolean =
  */
 internal fun authStepEnter(forward: Boolean): EnterTransition =
     if (forward) {
-        slideInHorizontally(tween(AUTH_STEP_MS, easing = IOS_EASING)) { (it * AUTH_STEP_SHIFT).toInt() } + fadeIn(tween(AUTH_STEP_MS))
+        slideInHorizontally(ReachMotion.iosSlide()) { (it * AUTH_STEP_SHIFT).toInt() } + fadeIn(ReachMotion.slowTween())
     } else {
         EnterTransition.None
     }
@@ -94,18 +93,13 @@ internal fun authStepExit(forward: Boolean): ExitTransition =
     if (forward) {
         // Остаётся видимым, пока новый шаг въезжает поверх. Затухание до 1 Compose считает пустым
         // и убирает шаг сразу — поэтому до незаметных 0,99
-        fadeOut(tween(AUTH_STEP_MS), targetAlpha = KEEP_ALPHA)
+        fadeOut(ReachMotion.slowTween(), targetAlpha = KEEP_ALPHA)
     } else {
-        slideOutHorizontally(tween(AUTH_STEP_MS, easing = IOS_EASING)) { (it * AUTH_STEP_SHIFT).toInt() } + fadeOut(tween(AUTH_STEP_MS))
+        slideOutHorizontally(ReachMotion.iosSlide()) { (it * AUTH_STEP_SHIFT).toInt() } + fadeOut(ReachMotion.slowTween())
     }
 
-private const val AUTH_STEP_MS = 270
 private const val KEEP_ALPHA = 0.99f
 private const val AUTH_STEP_SHIFT = 0.25f
 
 /** Насколько сдвигается нижний экран: треть ширины, как в UINavigationController. */
 private const val PARALLAX = 0.3f
-private const val SLIDE_MS = 300
-private const val FADE_MS = 180
-/** Плавное торможение, близкое к переходу UINavigationController: экран заметно едет, а не прыгает. */
-private val IOS_EASING = CubicBezierEasing(0.25f, 0.46f, 0.45f, 0.94f)
