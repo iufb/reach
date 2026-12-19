@@ -123,6 +123,11 @@ import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
 import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.Dispatchers
+import io.github.iufb.reach.ui.components.rememberLiveBlurForAnimatedContent
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -192,10 +197,6 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
     val morph = remember { Animatable(0f) }
     var settled by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (animated) morph.animateTo(1f, ReachMotion.defaultSpatial()) else morph.snapTo(1f)
-        settled = true
-    }
     // Закрытие — сначала карточка втекает в скрепку, потом действие (файл, опрос, отправка)
     fun close(then: (() -> Unit)? = null) {
         if (closing) return
@@ -226,6 +227,16 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
         value = if (access == PhotoAccess.None) emptyList() else withContext(Dispatchers.IO) { context.contentResolver.recentPhotos() }
     }
     val picked = remember { mutableStateListOf<Uri>() }
+    LaunchedEffect(Unit) {
+        // Первый кадр сетки тяжёлый, а фото приходят из MediaStore чуть позже: пусть это случится, пока
+        // капля невидима, — иначе пружина стартует на долгом кадре и проскакивает почти весь путь
+        withTimeoutOrNull(OPEN_WAIT_MS) { snapshotFlow { photos }.first { it != null } }
+        repeat(OPEN_WAIT_FRAMES) { withFrameNanos { } }
+        // Закрыли, пока капля ждала: открытие не должно перебить пружину закрытия
+        if (closing) return@LaunchedEffect
+        if (animated) morph.animateTo(1f, ReachMotion.defaultSpatial()) else morph.snapTo(1f)
+        settled = true
+    }
 
     // Слой шторки в окне: рамки скрепки и ячейки камеры приходят в координатах окна
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -327,7 +338,8 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                 }
                 .clickable(remember { MutableInteractionSource() }, indication = null) { close() },
         )
-        GlassScope {
+        // Под стеклом вкладок живое превью камеры: живое размытие — только на мощных устройствах (#304)
+        GlassScope(liveBlur = rememberLiveBlurForAnimatedContent()) {
             Box(
                 Modifier
                     .layout { measurable, _ ->
@@ -706,3 +718,6 @@ private val BADGE = 24.dp
 private val BOTTOM_EXTRA = 16.dp
 private const val RECENT_LIMIT = 300
 private const val PLACEHOLDER_CELLS = 15
+/** Сколько капля ждёт фото и сколько кадров пропускает перед пружиной открытия. */
+private const val OPEN_WAIT_MS = 150L
+private const val OPEN_WAIT_FRAMES = 2
