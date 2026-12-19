@@ -7,7 +7,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -244,7 +243,7 @@ fun StickerPreview(
             shown = current
             progress.animateTo(1f, ReachMotion.defaultSpatial())
         } else if (shown != null) {
-            progress.animateTo(0f, tween(CLOSE_MS))
+            progress.animateTo(0f, ReachMotion.fastTween())
             shown = null
         }
     }
@@ -276,7 +275,7 @@ fun StickerPreview(
         ) {
             ToastHost(toasts, Modifier.align(Alignment.TopCenter).zIndex(1f))
             val side = (maxWidth - PREVIEW_MARGIN * 2).coerceAtMost(PREVIEW_MAX)
-            val menuAlpha by animateFloatAsState(if (state.dragging) 0f else 1f, tween(MENU_FADE_MS), label = "menu")
+            val menuAlpha by animateFloatAsState(if (state.dragging) 0f else 1f, ReachMotion.fastTween(), label = "menu")
             Column(
                 Modifier.graphicsLayer {
                     val p = progress.value
@@ -370,8 +369,6 @@ private fun StickerAction.row(): MenuRow = when (this) {
 
 private const val SCRIM_ALPHA = 0.85f
 private const val APPEAR_SCALE = 0.7f
-private const val CLOSE_MS = 160
-private const val MENU_FADE_MS = 120
 private val PREVIEW_MARGIN = 48.dp
 private val PREVIEW_MAX = 300.dp
 private val MENU_GAP = 20.dp

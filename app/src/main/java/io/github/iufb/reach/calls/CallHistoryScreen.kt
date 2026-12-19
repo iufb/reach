@@ -2,7 +2,6 @@ package io.github.iufb.reach.calls
 
 import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,7 +65,6 @@ import io.github.iufb.reach.ui.components.PillTextButton
 import io.github.iufb.reach.ui.components.ReachTopBar
 import io.github.iufb.reach.ui.components.PillIconButton
 import io.github.iufb.reach.ui.components.PillTabs
-import io.github.iufb.reach.ui.components.SkeletonFadeMs
 import io.github.iufb.reach.ui.components.TabBarHeight
 import io.github.iufb.reach.ui.components.TopBarHeight
 import io.github.iufb.reach.ui.components.glassSource
@@ -76,6 +74,7 @@ import io.github.iufb.reach.ui.theme.ReachTheme
 import io.github.iufb.reach.users.User
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import io.github.iufb.reach.ui.theme.ReachMotion
 
 /**
  * Вкладка «Звонки» как в Telegram iOS 26 (#408): в шапке «Изменить» и «Все / Пропущенные», ниже
@@ -132,7 +131,7 @@ fun CallHistoryScreen(
                         items(SkeletonUserRows, key = { "skeleton:$it" }, contentType = { "skeleton" }) { index ->
                             SkeletonUserRow(
                                 index,
-                                Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = tween(SkeletonFadeMs)),
+                                Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = ReachMotion.fastTween()),
                                 divider = index < SkeletonUserRows - 1,
                             )
                         }
@@ -158,7 +157,7 @@ fun CallHistoryScreen(
                                 armed = null
                                 viewModel.delete(group)
                             },
-                            modifier = Modifier.animateItem(fadeInSpec = tween(SkeletonFadeMs), fadeOutSpec = tween(SkeletonFadeMs)),
+                            modifier = Modifier.animateItem(fadeInSpec = ReachMotion.fastTween(), fadeOutSpec = ReachMotion.fastTween()),
                             divider = group != current.last(),
                         )
                     }

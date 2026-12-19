@@ -4,7 +4,6 @@ import io.github.iufb.reach.ui.components.LocalToasts
 import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -131,7 +130,7 @@ internal fun MessageMenuOverlay(state: MessageMenuOverlayState, menu: MessageMen
             state.messageId = menu.message.id
             state.progress.animateTo(1f, ReachMotion.defaultSpatial())
         } else if (shown != null) {
-            state.progress.animateTo(0f, tween(CLOSE_MS))
+            state.progress.animateTo(0f, ReachMotion.fastTween())
             shown = null
             state.messageId = null
             state.layer = null
@@ -402,7 +401,6 @@ private class MenuRow(val label: Int, @DrawableRes val icon: Int, val destructiv
 private const val ID_REACTIONS = "reactions"
 private const val ID_BUBBLE = "bubble"
 private const val ID_MENU = "menu"
-private const val CLOSE_MS = 180
 private const val SCRIM_ALPHA = 0.08f
 private const val APPEAR_SCALE = 0.6f
 private const val MAX_IN_ROW = 7
