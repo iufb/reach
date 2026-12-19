@@ -11,6 +11,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.core.Animatable
+import io.github.iufb.reach.stickers.LocalStickersActive
+import kotlinx.coroutines.delay
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.mutableStateListOf
 import io.github.iufb.reach.ui.theme.ReachMotion
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.withFrameNanos
@@ -356,21 +362,32 @@ private fun PanelTabs(
 
 /**
  * Плавная подмена содержимого вкладки: старое уезжает в сторону и гаснет, новое въезжает с той стороны,
- * где его вкладка в переключателе. Новое сначала собирается невидимым, и анимация стартует, когда
- * пройдут его тяжёлые первые кадры ([awaitLightFrames], сетка стикеров): иначе она теряла начало и выглядела рывком.
- * После перехода уходящее содержимое убирается — анимированные стикеры не крутятся за кадром.
+ * где его вкладка в переключателе.
+ *
+ * Сетка стикеров собирается почти секунду кадрами по 80–130 мс, и никакой переход поверх этого не плавный.
+ * Поэтому вкладки, раз собравшись, не убираются, пока открыта панель, а стикеры собираются заранее —
+ * через [PREWARM_DELAY_MS] после открытия панели, невидимыми. Скрытая вкладка не рисуется, её стикеры
+ * стоят ([LocalStickersActive]), касания до неё не доходят. Переход — только прозрачность и сдвиг слоёв.
+ * Если вкладка всё же собирается в момент перехода, анимация ждёт лёгких кадров ([awaitLightFrames]).
  */
 @Composable
 private fun PanelSwap(tab: PanelTab, content: @Composable (PanelTab) -> Unit) {
     var shown by remember { mutableStateOf(tab) }
     var leaving by remember { mutableStateOf<PanelTab?>(null) }
+    val built = remember { mutableStateListOf(tab) }
     val progress = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        delay(PREWARM_DELAY_MS)
+        PanelTab.entries.forEach { if (it !in built) built.add(it) }
+    }
     LaunchedEffect(tab) {
         if (tab == shown) return@LaunchedEffect
+        val fresh = tab !in built
+        if (fresh) built.add(tab)
         leaving = shown
         shown = tab
         progress.snapTo(0f)
-        awaitLightFrames()
+        if (fresh) awaitLightFrames() else withFrameNanos { }
         progress.animateTo(1f, ReachMotion.defaultSpatial())
         leaving = null
     }
@@ -378,24 +395,43 @@ private fun PanelSwap(tab: PanelTab, content: @Composable (PanelTab) -> Unit) {
         val shift = constraints.maxWidth * SWAP_SHIFT
         // Вперёд — к вкладке правее: новое въезжает справа
         val direction = if (shown.ordinal > (leaving ?: shown).ordinal) 1f else -1f
-        // Один и тот же вызов для обеих вкладок, по ключу: уходящее не пересоздаётся, а доигрывает
-        listOfNotNull(leaving, shown).forEach { panel ->
+        // Один и тот же вызов для всех вкладок, по ключу: собранные не пересоздаются
+        PanelTab.entries.filter { it in built }.forEach { panel ->
             key(panel) {
                 val incoming = panel == shown
+                val outgoing = panel == leaving
                 Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        val p = progress.value
-                        if (incoming) {
-                            translationX = direction * shift * (1f - p)
-                            alpha = p.coerceIn(0f, 1f)
-                        } else {
-                            translationX = -direction * shift * p
-                            alpha = (1f - p * SWAP_FADE_SPEED).coerceIn(0f, 1f)
+                    Modifier
+                        .fillMaxSize()
+                        // Показанная — сверху: касания достаются ей
+                        .zIndex(if (incoming) 1f else 0f)
+                        .graphicsLayer {
+                            val p = progress.value
+                            when {
+                                incoming -> {
+                                    translationX = direction * shift * (1f - p)
+                                    alpha = p.coerceIn(0f, 1f)
+                                }
+                                outgoing -> {
+                                    translationX = -direction * shift * p
+                                    alpha = (1f - p * SWAP_FADE_SPEED).coerceIn(0f, 1f)
+                                }
+                                else -> alpha = 0f
+                            }
                         }
-                    },
-                ) { content(panel) }
+                        .then(if (incoming) Modifier else Modifier.blockTouches()),
+                ) {
+                    CompositionLocalProvider(LocalStickersActive provides (incoming || outgoing)) { content(panel) }
+                }
             }
         }
+    }
+}
+
+/** Скрытая или уходящая вкладка не ловит касаний. */
+private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
     }
 }
 
@@ -488,6 +524,8 @@ private const val TABS_SHOW_MS = 180
 /** Подмена вкладок: насколько (доля ширины) сдвигается содержимое и сколько кадров ждать сборки нового. */
 private const val SWAP_SHIFT = 0.18f
 private const val SWAP_LIGHT_FRAMES = 2
+/** Стикеры собираются заранее, когда панель эмодзи уже открылась и улеглась. */
+private const val PREWARM_DELAY_MS = 600L
 /** Лёгкий кадр — не дольше полутора кадров при 60 Гц. */
 private const val LIGHT_FRAME_NS = 25_000_000L
 private const val SWAP_WAIT_MAX_NS = 500_000_000L
