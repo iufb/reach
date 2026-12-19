@@ -537,6 +537,7 @@
 
     <!-- Status and activities -->
     <string name="status_online">online</string>
+    <string name="status_bot">bot</string>
     <string name="status_just_now">last seen just now</string>
     <string name="status_today">last seen at %1$s</string>
     <string name="status_yesterday">last seen yesterday at %1$s</string>

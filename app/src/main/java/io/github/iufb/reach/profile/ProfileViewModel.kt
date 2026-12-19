@@ -56,6 +56,8 @@ data class Profile(
     val isSavedMessages: Boolean = false,
     /** «в сети» / «был(а)…» под именем; только у пользователя. */
     val status: UserStatus = UserStatus.Unknown,
+    /** Бот: под именем «бот». */
+    val isBot: Boolean = false,
     /** Показать «Написать»: профиль пользователя открыт не из его чата. */
     val canWrite: Boolean = false,
     /** Уведомления чата выключены; `null` — профиль открыт не из чата, переключателя нет. */
@@ -153,6 +155,7 @@ class ProfileViewModel @Inject constructor(
                 username = user.username,
                 phoneNumber = user.phoneNumber,
                 status = user.status,
+                isBot = user.isBot,
                 about = info.about,
                 canWrite = route.userId != 0L,
                 isUser = true,

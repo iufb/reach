@@ -48,6 +48,7 @@ import io.github.iufb.reach.ui.theme.ReachTheme
 @Composable
 internal fun profileSubtitle(profile: Profile): String? = when {
     profile.isSavedMessages -> null
+    profile.isBot -> stringResource(R.string.status_bot)
     profile.isUser -> userStatusText(profile.status)
     profile.memberCount > 0 -> pluralStringResource(
         if (profile.isChannel) R.plurals.subscribers else R.plurals.members,

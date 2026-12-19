@@ -300,6 +300,7 @@ class ChatViewModel @Inject constructor(
         HeaderInfo(
             activities = activities[chatId].orEmpty(),
             userStatus = chat?.userId?.let { userMap[it]?.status },
+            isBot = chat?.userId?.let { userMap[it]?.isBot } == true,
             memberCount = members,
             onlineCount = online[chatId] ?: 0,
         )

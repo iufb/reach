@@ -572,6 +572,7 @@
 
     <!-- Статус и действия -->
     <string name="status_online">в сети</string>
+    <string name="status_bot">бот</string>
     <string name="status_just_now">был(а) только что</string>
     <string name="status_today">был(а) в %1$s</string>
     <string name="status_yesterday">был(а) вчера в %1$s</string>

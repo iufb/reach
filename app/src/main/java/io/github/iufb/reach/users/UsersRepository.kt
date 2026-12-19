@@ -35,6 +35,8 @@ data class User(
     val isContact: Boolean = false,
     /** Бот или служебный аккаунт Telegram: «в сети» у них всегда, точку не показываем. */
     val isBotOrService: Boolean = false,
+    /** Бот: под именем «бот», а не статус в сети. */
+    val isBot: Boolean = false,
 ) {
     /** Пустое имя у удалённых аккаунтов. */
     val fullName: String get() = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ")
@@ -96,6 +98,7 @@ private fun TdApi.User.toModel() = User(
     status = status.toModel(),
     isContact = isContact,
     isBotOrService = type is TdApi.UserTypeBot || isSupport || id == SERVICE_NOTIFICATIONS_ID,
+    isBot = type is TdApi.UserTypeBot,
 )
 
 /** «Telegram» — служебные уведомления (коды входа и т. п.). */

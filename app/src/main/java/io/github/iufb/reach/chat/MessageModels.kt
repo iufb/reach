@@ -172,6 +172,8 @@ data class HeaderInfo(
     val activities: Map<Sender, io.github.iufb.reach.presence.ActivityKind> = emptyMap(),
     /** Статус собеседника личного чата. */
     val userStatus: io.github.iufb.reach.users.UserStatus? = null,
+    /** Собеседник — бот: в шапке «бот» вместо статуса. */
+    val isBot: Boolean = false,
     /** Участники группы или подписчики канала; 0 — неизвестно. */
     val memberCount: Int = 0,
     /** В сети сейчас (только для открытой группы). */
