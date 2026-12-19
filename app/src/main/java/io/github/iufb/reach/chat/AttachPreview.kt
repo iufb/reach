@@ -36,6 +36,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
@@ -146,14 +148,14 @@ internal fun AttachPreview(
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
         // Фон темнеет с раскрытием и светлеет, пока фото тянут вниз
+        // Цветом, а не прозрачностью слоя: без лишнего слоя на каждый кадр свайпа
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
+                .drawBehind {
                     val pulled = (abs(drag.value) / (height / 2)).coerceIn(0f, 1f)
-                    alpha = progress.value.coerceIn(0f, 1f) * (1f - pulled)
-                }
-                .background(Color.Black),
+                    drawRect(Color.Black.copy(alpha = progress.value.coerceIn(0f, 1f) * (1f - pulled)))
+                },
         )
         HorizontalPager(
             state = pager,
@@ -182,13 +184,14 @@ internal fun AttachPreview(
                 thumbKeys[uri],
                 width,
                 height,
+                // Рамка листаемого фото: из ячейки и обратно; не видно ячейки — остаётся на месте и гаснет.
+                // Свайп вниз — только сдвиг слоя ([shift]), рамка при этом не перекладывается
                 frame = { image ->
                     val full = fitRect(image, width, height)
-                    if (!active) return@PreviewImage full
-                    // Рамка листаемого фото: из ячейки и обратно; не видно ячейки — остаётся на месте и гаснет
-                    val cell = cellBounds(uri) ?: return@PreviewImage full.translate(0f, drag.value)
-                    previewFrame(cell, full, progress.value, drag.value)
+                    val cell = if (active) cellBounds(uri) else null
+                    if (cell == null || progress.value >= 1f) full else previewFrame(cell, full, progress.value, 0f)
                 },
+                shift = { if (active) drag.value * progress.value.coerceIn(0f, 1f) else 0f },
                 alpha = {
                     if (!active || cellBounds(uri) != null) 1f else progress.value.coerceIn(0f, 1f)
                 },
@@ -201,6 +204,8 @@ internal fun AttachPreview(
                 .graphicsLayer {
                     val pulled = (abs(drag.value) / dismissDistance).coerceIn(0f, 1f)
                     alpha = progress.value.coerceIn(0f, 1f) * (1f - pulled)
+                    // Кнопки и подпись не перекрываются: гасим без отдельного буфера во весь экран
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
                 },
         ) {
             Row(
@@ -229,6 +234,7 @@ private fun PreviewImage(
     width: Float,
     height: Float,
     frame: (image: Size) -> Rect,
+    shift: () -> Float,
     alpha: () -> Float,
 ) {
     val context = LocalContext.current
@@ -243,7 +249,10 @@ private fun PreviewImage(
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { this.alpha = alpha() },
+            .graphicsLayer {
+                this.alpha = alpha()
+                translationY = shift()
+            },
     ) {
         Image(
             painter,
