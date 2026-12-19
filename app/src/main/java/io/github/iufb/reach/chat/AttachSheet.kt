@@ -644,8 +644,9 @@ private fun FilePage(
             item(key = "recent") {
                 GroupedSection(header = stringResource(R.string.attach_recent_files)) {
                     files.forEach { file ->
+                        // Тап отправляет файл заново, а не скачивает: значок скачивания здесь лишний
                         FileRow(
-                            file.document,
+                            file.document.copy(downloaded = true),
                             state = null,
                             date = dates.short(file.date),
                             sender = "",
