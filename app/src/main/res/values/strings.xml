@@ -674,6 +674,8 @@
     <string name="contact_sync_denied">No access to contacts. You can grant it in Android Settings → Apps → Reach → Permissions.</string>
     <string name="block">Block</string>
     <string name="unblock">Unblock</string>
+    <string name="bot_start">Start</string>
+    <string name="bot_restart">Restart</string>
     <string name="block_confirm">Block %1$s? They won\'t be able to message or call you.</string>
     <string name="unblock_confirm">Unblock %1$s?</string>
     <string name="block_pick">Block User</string>
