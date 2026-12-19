@@ -798,7 +798,7 @@ private fun EmojiToggle(open: Boolean, stickers: Boolean, onClick: () -> Unit) {
     FieldIcon(
         when {
             open -> R.drawable.ic_keyboard
-            stickers -> R.drawable.ic_sticker
+            stickers -> R.drawable.ic_cat
             else -> R.drawable.ic_emoji
         },
         stringResource(
