@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +32,13 @@ import io.github.iufb.reach.ui.PerfFlags
 import kotlin.math.floor
 
 /**
+ * Стикеры этой части экрана сейчас видны. Панель стикеров, собранная заранее за панелью эмодзи,
+ * получает `false`: её анимации стоят и не тратят кадры. Не static: смена значения перекомпонует
+ * только ячейки стикеров, а не всю сетку.
+ */
+val LocalStickersActive = compositionLocalOf { true }
+
+/**
  * Картинка стикера с прозрачностью, вписанная в [modifier]: сначала миниатюра (а без неё —
  * эмодзи стилем [emojiStyle]), поверх — сам WebP, TGS-анимация или видеостикер по кругу.
  * [load] = false — только миниатюра, файл стикера не качается (автозагрузка в ленте выключена).
@@ -44,6 +52,7 @@ fun StickerImage(
     animate: Boolean = true,
     emojiStyle: TextStyle = MaterialTheme.typography.displayMedium,
 ) {
+    val active = animate && LocalStickersActive.current
     Box(modifier, contentAlignment = Alignment.Center) {
         val loadStatic = sticker.isStatic && load
         val main = rememberAsyncImagePainter(if (loadStatic) sticker.file else null)
@@ -57,7 +66,7 @@ fun StickerImage(
                 Text(sticker.emoji, style = emojiStyle)
             }
         }
-        if (sticker.isWebm && load && animate) {
+        if (sticker.isWebm && load && active) {
             // Видеостикер прозрачный: миниатюру показывает сам, пока нет первого кадра
             VideoStickerImage(sticker.file, Modifier.fillMaxSize(), placeholder)
         } else if (!loaded) {
@@ -66,7 +75,7 @@ fun StickerImage(
         if (loadStatic) Image(main, sticker.emoji, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         if (animation != null) {
             // Замеры #304: tgs=static — первый кадр, tgs=hw — аппаратный рендер, tgsfps — шаг кадров
-            val playing = animate && PerfFlags["tgs"] != "static"
+            val playing = active && PerfFlags["tgs"] != "static"
             val progress by animateLottieCompositionAsState(
                 animation,
                 isPlaying = playing,
