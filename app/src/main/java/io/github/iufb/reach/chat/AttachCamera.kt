@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,7 +133,12 @@ internal fun FullScreenCamera(
 ) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { progress.animateTo(1f, ReachMotion.defaultTween()) }
+    LaunchedEffect(Unit) {
+        // Первые кадры тяжёлые (новый PreviewView, перенос потока): анимация с них теряла начало и рамка
+        // прыгала из ячейки почти на весь экран. Ждём, пока они пройдут; до старта рамка совпадает с ячейкой
+        repeat(START_WAIT_FRAMES) { withFrameNanos { } }
+        progress.animateTo(1f, ReachMotion.defaultTween())
+    }
     val collapse: () -> Unit = {
         scope.launch {
             progress.animateTo(0f, ReachMotion.defaultTween())
@@ -252,3 +258,4 @@ private fun Shutter(enabled: Boolean, onClick: () -> Unit) {
 }
 
 private val SHUTTER = 76.dp
+private const val START_WAIT_FRAMES = 3
