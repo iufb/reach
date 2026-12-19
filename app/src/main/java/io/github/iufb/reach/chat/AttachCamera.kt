@@ -1,6 +1,17 @@
 package io.github.iufb.reach.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
@@ -29,12 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -43,12 +51,38 @@ import io.github.iufb.reach.media.PhotoCamera
 import io.github.iufb.reach.ui.theme.ReachMotion
 import kotlinx.coroutines.launch
 import java.io.File
-import kotlin.math.roundToInt
 
 /** Новый `PreviewView` для превью камеры: TextureView — обрезается по ячейке и анимируется. */
 internal fun cameraPreviewView(context: android.content.Context) = PreviewView(context).apply {
     implementationMode = PreviewView.ImplementationMode.COMPATIBLE
     scaleType = PreviewView.ScaleType.FILL_CENTER
+}
+
+/**
+ * Размер кадра с пропорциями [aspect] (ширина к высоте), который целиком накрывает [width]×[height],
+ * как `FILL_CENTER`. Превью раскладывается в этот размер и обрезается рамкой: тогда в ячейке и на весь
+ * экран это один и тот же кадр, а раскрытие — только масштаб слоя, без перекладки `PreviewView` (#621).
+ */
+internal fun coverSize(width: Float, height: Float, aspect: Float): Size {
+    val coverHeight = maxOf(height, width / aspect)
+    return Size(coverHeight * aspect, coverHeight)
+}
+
+/**
+ * Превью потока в рамке родителя: `PreviewView` в пропорциях потока ([PhotoCamera.aspect]), по центру,
+ * лишнее обрезается. Стоп-кадр — тот же поток целиком, поэтому ложится точно на живое превью.
+ */
+@Composable
+private fun StreamPreview(camera: PhotoCamera, full: Boolean, size: Size, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val dpSize = with(density) { DpSize(size.width.toDp(), size.height.toDp()) }
+    Box(modifier.requiredSize(dpSize)) {
+        AndroidView(
+            factory = { context -> cameraPreviewView(context).also { camera.attach(it, full = full) } },
+            modifier = Modifier.fillMaxSize(),
+        )
+        FrozenFrame(camera)
+    }
 }
 
 /**
@@ -62,17 +96,16 @@ internal fun CameraCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    BoxWithConstraints(
         modifier
+            .clipToBounds()
             .background(Color.Black)
             .clickable(onClickLabel = stringResource(R.string.attach_camera), role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         if (granted) {
-            AndroidView(
-                factory = { context -> cameraPreviewView(context).also { camera.attach(it, full = false) } },
-                modifier = Modifier.fillMaxSize(),
-            )
-            FrozenFrame(camera)
+            val size = coverSize(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), camera.aspect)
+            StreamPreview(camera, full = false, size = size)
         }
         Icon(
             painterResource(R.drawable.ic_camera),
@@ -85,7 +118,9 @@ internal fun CameraCell(
 
 /**
  * Камера на весь экран: раскрывается из ячейки [from] (координаты родителя), сворачивается обратно в неё.
- * Меняется сам размер превью, а не обрезка полноэкранного: кадр камеры не съезжает в начале и конце (#611).
+ * `PreviewView` всё время в одном размере — кадр потока, накрывающий экран; рамка между ячейкой и
+ * экраном — обрезка слоя, кадр в ней — масштаб и сдвиг слоя. Ничего не перекладывается по кадрам, и
+ * кадр в рамке на любом шаге тот же, что в ячейке и на весь экран: не прыгает (#621).
  * Сверху — закрыть и вспышка, снизу — спуск и смена камеры. Снимок уходит в [onShot].
  */
 @Composable
@@ -105,27 +140,47 @@ internal fun FullScreenCamera(
         }
     }
     BackHandler(onBack = collapse)
-    Box(
-        Modifier
-            .layout { measurable, constraints ->
-                // Прямоугольник между ячейкой и всем экраном
-                val p = progress.value
-                val width = lerp(from.width, constraints.maxWidth.toFloat(), p).roundToInt()
-                val height = lerp(from.height, constraints.maxHeight.toFloat(), p).roundToInt()
-                val placeable = measurable.measure(Constraints.fixed(width, height))
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    placeable.place(IntOffset(lerp(from.left, 0f, p).roundToInt(), lerp(from.top, 0f, p).roundToInt()))
-                }
-            }
-            .background(Color.Black)
-            // Касания не проходят к шторке под камерой
-            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
-    ) {
-        AndroidView(
-            factory = { context -> cameraPreviewView(context).also { camera.attach(it, full = true) } },
-            modifier = Modifier.fillMaxSize(),
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screenWidth = constraints.maxWidth.toFloat()
+        val screenHeight = constraints.maxHeight.toFloat()
+        val aspect = camera.aspect
+        val full = coverSize(screenWidth, screenHeight, aspect)
+        // Рамка между ячейкой и экраном на шаге p
+        fun frame(p: Float) = Rect(
+            lerp(from.left, 0f, p),
+            lerp(from.top, 0f, p),
+            lerp(from.right, screenWidth, p),
+            lerp(from.bottom, screenHeight, p),
         )
-        FrozenFrame(camera)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val rect = frame(progress.value)
+                    shape = object : Shape {
+                        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rectangle(rect)
+                    }
+                    clip = true
+                }
+                .background(Color.Black)
+                // Касания не проходят к шторке под камерой
+                .clickable(remember { MutableInteractionSource() }, indication = null) {},
+            contentAlignment = Alignment.Center,
+        ) {
+            StreamPreview(
+                camera,
+                full = true,
+                size = full,
+                modifier = Modifier.graphicsLayer {
+                    val rect = frame(progress.value)
+                    val scale = coverSize(rect.width, rect.height, aspect).height / full.height
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = rect.center.x - screenWidth / 2
+                    translationY = rect.center.y - screenHeight / 2
+                },
+            )
+        }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -163,7 +218,8 @@ internal fun FullScreenCamera(
 @Composable
 private fun FrozenFrame(camera: PhotoCamera) {
     val frame = camera.frozen ?: return
-    Image(frame.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    // Стоп-кадр — весь поток (`PreviewView` в его пропорциях), поэтому без обрезки
+    Image(frame.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
 }
 
 @Composable
