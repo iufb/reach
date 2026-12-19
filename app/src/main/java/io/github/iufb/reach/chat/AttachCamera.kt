@@ -3,8 +3,6 @@ package io.github.iufb.reach.chat
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +40,7 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.iufb.reach.R
 import io.github.iufb.reach.media.PhotoCamera
+import io.github.iufb.reach.ui.theme.ReachMotion
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
@@ -85,7 +84,8 @@ internal fun CameraCell(
 }
 
 /**
- * Камера на весь экран: раскрывается из ячейки [from] (координаты окна), сворачивается обратно в неё.
+ * Камера на весь экран: раскрывается из ячейки [from] (координаты родителя), сворачивается обратно в неё.
+ * Меняется сам размер превью, а не обрезка полноэкранного: кадр камеры не съезжает в начале и конце (#611).
  * Сверху — закрыть и вспышка, снизу — спуск и смена камеры. Снимок уходит в [onShot].
  */
 @Composable
@@ -97,10 +97,10 @@ internal fun FullScreenCamera(
 ) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(EXPAND_MS, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, ReachMotion.defaultTween()) }
     val collapse: () -> Unit = {
         scope.launch {
-            progress.animateTo(0f, tween(EXPAND_MS, easing = FastOutSlowInEasing))
+            progress.animateTo(0f, ReachMotion.defaultTween())
             onClosed()
         }
     }
@@ -195,5 +195,4 @@ private fun Shutter(enabled: Boolean, onClick: () -> Unit) {
     )
 }
 
-private const val EXPAND_MS = 280
 private val SHUTTER = 76.dp

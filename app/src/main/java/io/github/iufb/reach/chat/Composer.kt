@@ -65,6 +65,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -144,8 +147,11 @@ internal class ComposerState(
     /** Превью ссылки из набранного; `null` — ссылки нет или превью убрали. */
     val linkPreview: LinkPreview? = null,
     val onDismissLinkPreview: () -> Unit = {},
-    /** Скрепка слева от поля открывает меню вложений ([AttachSheet]); `null` — вложения недоступны. */
-    val onAttach: (() -> Unit)? = null,
+    /**
+     * Скрепка открывает меню вложений ([AttachSheet]); `null` — вложения недоступны. Аргумент — рамка
+     * скрепки в координатах окна, читается на каждом кадре: из неё вырастает и в неё уходит шторка (#611).
+     */
+    val onAttach: ((anchor: () -> Rect) -> Unit)? = null,
     /** Голосовые; `null` — записывать нельзя. */
     val voice: VoiceInput? = null,
     /** Меню по долгому нажатию на «отправить»; `null` — меню нет. */
@@ -232,6 +238,7 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
     val editFlight = LocalEditFlight.current
     // Поле держит своё TextFieldValue (выделение, composing-регион клавиатуры), текст сверяется с моделью
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var field by remember { mutableStateOf(TextFieldValue(state.draft.text, TextRange(state.draft.text.length))) }
     // Тексты, отданные модели из поля, но ещё не вернувшиеся обратно. Модель отстаёт от поля на кадр-другой:
     // при быстром вводе в композицию приходит уже устаревший черновик, и перезапись им стёрла бы набранное (#211).
@@ -568,7 +575,15 @@ internal fun Composer(state: ComposerState, senders: Map<Sender, SenderInfo>, em
                                         scaleY = scaleX
                                     },
                             ) {
-                                GlassCircle { AttachButton(state.onAttach) }
+                                GlassCircle {
+                                    AttachButton { anchor ->
+                                        // Клавиатура и панель эмодзи уходят вместе с появлением шторки и сами не возвращаются
+                                        emoji.close()
+                                        focusManager.clearFocus()
+                                        keyboard?.hide()
+                                        state.onAttach?.invoke(anchor)
+                                    }
+                                }
                             }
                         }
                     }
@@ -839,15 +854,17 @@ private fun MentionSuggestions(candidates: List<MentionCandidate>, onPick: (Ment
     }
 }
 
-/** Скрепка: открывает меню вложений. */
+/** Скрепка: открывает меню вложений и отдаёт свою рамку в окне, за которой следит шторка. */
 @Composable
-private fun AttachButton(onClick: () -> Unit) {
+private fun AttachButton(onClick: (anchor: () -> Rect) -> Unit) {
     val description = stringResource(R.string.attach)
+    val bounds = remember { mutableStateOf(Rect.Zero) }
     Box(
         Modifier
             .size(PillHeight)
+            .onGloballyPositioned { bounds.value = it.boundsInWindow() }
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) { onClick { bounds.value } }
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
