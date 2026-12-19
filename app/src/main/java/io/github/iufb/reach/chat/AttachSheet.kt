@@ -484,10 +484,8 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                 FullScreenCamera(
                     camera,
                     from = cameraFrom.translate(-origin),
-                    onClosed = {
-                        cameraFull = false
-                        camera.leaveFull()
-                    },
+                    // Поток камера уже вернула в ячейку в начале сворачивания
+                    onClosed = { cameraFull = false },
                     onShot = { file -> close { actions.onSendPhotos(listOf(Uri.fromFile(file)), "") } },
                 )
             }

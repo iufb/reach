@@ -1,5 +1,6 @@
 package io.github.iufb.reach.chat
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.DpSize
@@ -30,7 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -74,7 +78,7 @@ internal fun coverSize(width: Float, height: Float, aspect: Float): Size {
  * лишнее обрезается. Стоп-кадр — тот же поток целиком, поэтому ложится точно на живое превью.
  */
 @Composable
-private fun StreamPreview(camera: PhotoCamera, full: Boolean, size: Size, modifier: Modifier = Modifier) {
+private fun StreamPreview(camera: PhotoCamera, full: Boolean, size: Size, modifier: Modifier = Modifier, held: Bitmap? = null) {
     val density = LocalDensity.current
     val dpSize = with(density) { DpSize(size.width.toDp(), size.height.toDp()) }
     Box(modifier.requiredSize(dpSize)) {
@@ -82,7 +86,7 @@ private fun StreamPreview(camera: PhotoCamera, full: Boolean, size: Size, modifi
             factory = { context -> cameraPreviewView(context).also { camera.attach(it, full = full) } },
             modifier = Modifier.fillMaxSize(),
         )
-        FrozenFrame(camera)
+        FrozenFrame(held ?: camera.frozen)
     }
 }
 
@@ -139,8 +143,19 @@ internal fun FullScreenCamera(
         repeat(START_WAIT_FRAMES) { withFrameNanos { } }
         progress.animateTo(1f, ReachMotion.defaultTween())
     }
-    val collapse: () -> Unit = {
+    var collapsing by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf<Bitmap?>(null) }
+    val collapse: () -> Unit = collapse@{
+        if (collapsing) return@collapse
+        collapsing = true
         scope.launch {
+            // Поток сразу уходит обратно в ячейку, а сворачивается стоп-кадр — весь поток, как при раскрытии.
+            // Живое превью на весь экран перерисовывало окно на каждый кадр камеры, и сворачивание шло
+            // кадрами по 40–90 мс (#621). Снимок кадра и перенос потока дорогие — пережидаем их до старта
+            camera.leaveFull()
+            // Свой стоп-кадр: общий гаснет, как только поток пойдёт в ячейке, а сворачиваться ещё долго
+            held = camera.frozen
+            repeat(START_WAIT_FRAMES) { withFrameNanos { } }
             progress.animateTo(0f, ReachMotion.defaultTween())
             onClosed()
         }
@@ -177,6 +192,7 @@ internal fun FullScreenCamera(
                 camera,
                 full = true,
                 size = full,
+                held = held,
                 modifier = Modifier.graphicsLayer {
                     val rect = frame(progress.value)
                     val scale = coverSize(rect.width, rect.height, aspect).height / full.height
@@ -222,8 +238,8 @@ internal fun FullScreenCamera(
 
 /** Стоп-кадр поверх превью, пока камера переключается на новый экран ([PhotoCamera.frozen]). */
 @Composable
-private fun FrozenFrame(camera: PhotoCamera) {
-    val frame = camera.frozen ?: return
+private fun FrozenFrame(frame: Bitmap?) {
+    frame ?: return
     // Стоп-кадр — весь поток (`PreviewView` в его пропорциях), поэтому без обрезки
     Image(frame.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
 }
