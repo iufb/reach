@@ -366,7 +366,7 @@ private fun PanelTabs(
  *
  * Сетка стикеров собирается почти секунду кадрами по 80–130 мс, и никакой переход поверх этого не плавный.
  * Поэтому вкладки, раз собравшись, не убираются, пока открыта панель, а стикеры собираются заранее —
- * через [PREWARM_DELAY_MS] после открытия панели, невидимыми. Скрытая вкладка не рисуется, её стикеры
+ * через [PREWARM_DELAY_MS] после открытия панели, невидимыми. Скрытая вкладка почти прозрачна, её стикеры
  * стоят ([LocalStickersActive]), касания до неё не доходят. Переход — только прозрачность и сдвиг слоёв.
  * Если вкладка всё же собирается в момент перехода, анимация ждёт лёгких кадров ([awaitLightFrames]).
  */
@@ -416,12 +416,15 @@ private fun PanelSwap(tab: PanelTab, content: @Composable (PanelTab) -> Unit) {
                                     translationX = -direction * shift * p
                                     alpha = (1f - p * SWAP_FADE_SPEED).coerceIn(0f, 1f)
                                 }
-                                else -> alpha = 0f
+                                // Не 0: слой с нулевой прозрачностью не рисуется, а стикеры должны
+                                // отрисоваться заранее — иначе первый кадр каждого рисуется в переходе
+                                else -> alpha = HIDDEN_ALPHA
                             }
                         }
                         .then(if (incoming) Modifier else Modifier.blockTouches()),
                 ) {
-                    CompositionLocalProvider(LocalStickersActive provides (incoming || outgoing)) { content(panel) }
+                    // Анимации стикеров — только когда переход доиграл: их запуск дорогой
+                    CompositionLocalProvider(LocalStickersActive provides (incoming && leaving == null)) { content(panel) }
                 }
             }
         }
@@ -524,6 +527,8 @@ private const val TABS_SHOW_MS = 180
 /** Подмена вкладок: насколько (доля ширины) сдвигается содержимое и сколько кадров ждать сборки нового. */
 private const val SWAP_SHIFT = 0.18f
 private const val SWAP_LIGHT_FRAMES = 2
+/** Собранная заранее вкладка: глазу не видна, но рисуется. */
+private const val HIDDEN_ALPHA = 0.01f
 /** Стикеры собираются заранее, когда панель эмодзи уже открылась и улеглась. */
 private const val PREWARM_DELAY_MS = 600L
 /** Лёгкий кадр — не дольше полутора кадров при 60 Гц. */
