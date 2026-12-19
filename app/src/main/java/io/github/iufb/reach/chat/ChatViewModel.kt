@@ -67,6 +67,8 @@ import kotlinx.coroutines.flow.filter
 import io.github.iufb.reach.notifications.VisibleChats
 import io.github.iufb.reach.stickers.canSendStickers
 import io.github.iufb.reach.chats.toInfo
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.filterNotNull
 import org.drinkless.tdlib.TdApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -417,6 +419,26 @@ class ChatViewModel @Inject constructor(
     private val _openThread = MutableSharedFlow<Pair<Long, Long>>(extraBufferCapacity = 1)
     /** Открыть комментарии: (чат обсуждения, id треда). */
     val openThread: SharedFlow<Pair<Long, Long>> = _openThread.asSharedFlow()
+
+    /** Личка с ботом: внизу «Запустить» / «Перезапустить» вместо поля ввода, пока чат пуст или бот заблокирован. */
+    val isBot: StateFlow<Boolean> = flow {
+        val userId = chatsRepository.chats.value[chatId]?.userId ?: chat.filterNotNull().first().userId
+        emit(userId != null && runCatching { td.send(TdApi.GetUser(userId)).type is TdApi.UserTypeBot }.getOrDefault(false))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** «Запустить» бота: снимает блокировку, если есть, и шлёт /start, как Telegram. */
+    fun startBot() {
+        val userId = chat.value?.userId ?: return
+        viewModelScope.launch {
+            runCatching {
+                if (chat.value?.isBlocked == true) td.send(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(userId), null))
+                td.send(TdApi.SendBotStartMessage(userId, chatId, ""))
+            }.onFailure {
+                Log.w(TAG, "bot start failed", it)
+                _sendError.value = userErrors.message(it)
+            }
+        }
+    }
 
     /** «Разблокировать» вместо поля ввода в личке с заблокированным. */
     fun unblock() {

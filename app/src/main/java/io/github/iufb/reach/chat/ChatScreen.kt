@@ -218,6 +218,7 @@ fun ChatScreen(
     LaunchedEffect(viewModel) { viewModel.openThread.collect { (chatId, threadId) -> openThread(chatId, threadId) } }
     val scoped = viewModel.scope != ChatScope.Whole
     val chat by viewModel.chat.collectAsStateWithLifecycle()
+    val isBot by viewModel.isBot.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val senders by viewModel.senders.collectAsStateWithLifecycle()
     val canWrite by viewModel.canWrite.collectAsStateWithLifecycle()
@@ -401,6 +402,12 @@ fun ChatScreen(
             // Играет сообщение этого чата — листаем к нему, иначе открываем его чат
             onNowPlayingClick = { chatId, messageId ->
                 if (chatId == chat?.id && !scoped) viewModel.jumpTo(messageId) else onOpenMessage(chatId, messageId)
+            },
+            botStart = when {
+                !isBot -> null
+                chat?.isBlocked == true -> BotStart(restart = true, viewModel::startBot)
+                chat != null && chat?.lastMessage == null -> BotStart(restart = false, viewModel::startBot)
+                else -> null
             },
             unblock = if (chat?.isBlocked == true && chat?.userId != null) viewModel::unblock else null,
             composer = if (canWrite && chat?.isBlocked != true) {
@@ -601,6 +608,8 @@ private fun ChatContent(
     comments: Boolean = false,
     /** Личка с заблокированным: кнопка вместо поля ввода. */
     unblock: (() -> Unit)? = null,
+    /** Пустая личка с ботом или заблокированный бот: «Запустить» вместо поля ввода. */
+    botStart: BotStart? = null,
     /** Режим выбора: своя шапка и панель действий вместо поля ввода; `null` — обычный чат. */
     selectionBar: SelectionControls?,
     onLoadOlder: () -> Unit,
@@ -735,6 +744,12 @@ private fun ChatContent(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomPx.intValue = it.height },
             ) {
                 when {
+                    botStart != null -> Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                        PillTextButton(
+                            stringResource(if (botStart.restart) R.string.bot_restart else R.string.bot_start),
+                            onClick = botStart.onStart,
+                        )
+                    }
                     unblock != null -> Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                         PillTextButton(stringResource(R.string.unblock), onClick = unblock)
                     }
