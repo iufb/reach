@@ -298,9 +298,13 @@ class ChatHistory(
     }
 
     /** Документ из локального файла [path]; имя берётся из пути. */
-    suspend fun sendDocument(path: String, replyToMessageId: Long? = null, options: SendOptions = SendOptions()) {
+    suspend fun sendDocument(path: String, replyToMessageId: Long? = null, options: SendOptions = SendOptions()) =
+        sendDocument(TdApi.InputFileLocal(path), replyToMessageId, options)
+
+    /** Документ из любого [file] TDLib: локального пути или уже известного файла (`InputFileId`). */
+    suspend fun sendDocument(file: TdApi.InputFile, replyToMessageId: Long? = null, options: SendOptions = SendOptions()) {
         if (!_state.value.reachedNewest) open(lastReadInboxId = null)
-        val document = TdApi.InputDocument(TdApi.InputFileLocal(path), null, false)
+        val document = TdApi.InputDocument(file, null, false)
         val replyTo = replyToMessageId?.let { TdApi.InputMessageReplyToMessage(it, null, 0, "") }
         val pending = td.send(TdApi.SendMessage(chatId, scope.toTd(), replyTo, options.toTd(), null, TdApi.InputMessageDocument(document, null)))
         mergeSent(listOf(pending))

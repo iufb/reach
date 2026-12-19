@@ -1,6 +1,19 @@
 package io.github.iufb.reach.chat
 
 import android.Manifest
+import io.github.iufb.reach.ui.components.GroupedSection
+import io.github.iufb.reach.ui.components.GroupedCell
+import io.github.iufb.reach.gallery.GalleryDates
+import io.github.iufb.reach.gallery.FileRow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.AnimatedVisibility
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
@@ -140,12 +153,19 @@ import kotlin.math.roundToInt
 
 /** Что делать со скрепкой: фото из сетки, системная галерея, файл, опрос (`null` — недоступен). */
 internal class AttachActions(
-    val onSendPhotos: (List<Uri>) -> Unit,
+    /** Отмеченные фото с подписью из строки шторки (#618). */
+    val onSendPhotos: (photos: List<Uri>, caption: String) -> Unit,
     val onSystemPicker: () -> Unit,
     val onFile: () -> Unit,
     val onPoll: (() -> Unit)?,
     val maxPhotos: Int,
+    /** «Недавно отправленные файлы» на странице «Файл». */
+    val recentFiles: suspend () -> List<RecentFile>,
+    val onResendFile: (RecentFile) -> Unit,
 )
+
+/** Страница шторки под вкладкой; «Опрос» не страница, а действие. */
+private enum class AttachPage { Gallery, Files }
 
 /** Доступ к фото: полный, только к выбранным пользователем (Android 14+) или никакого. */
 private enum class PhotoAccess { Full, Partial, None }
@@ -227,6 +247,9 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
         value = if (access == PhotoAccess.None) emptyList() else withContext(Dispatchers.IO) { context.contentResolver.recentPhotos() }
     }
     val picked = remember { mutableStateListOf<Uri>() }
+    var page by remember { mutableStateOf(AttachPage.Gallery) }
+    var caption by remember { mutableStateOf("") }
+    val recentFiles by produceState<List<RecentFile>?>(null) { value = actions.recentFiles() }
     LaunchedEffect(Unit) {
         // Первый кадр сетки тяжёлый, а фото приходят из MediaStore чуть позже: пусть это случится, пока
         // капля невидима, — иначе пружина стартует на долгом кадре и проскакивает почти весь путь
@@ -322,11 +345,14 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
         val fullHeight = constraints.maxHeight.toFloat()
         val margin = with(density) { SHEET_MARGIN.toPx() }
         val top = WindowInsets.statusBars.getTop(density) + margin
-        val bottomGap = WindowInsets.navigationBars.getBottom(density) + margin
+        val navGap = WindowInsets.navigationBars.getBottom(density) + margin
+        // Клавиатура подписи поднимает карточку; читается при раскладке и отрисовке, без перекомпоновки
+        val ime = WindowInsets.ime
+        fun Density.bottomGap(): Float = maxOf(navGap, ime.getBottom(this) + margin)
         val cardWidth = fullWidth - margin * 2
         val corner = with(density) { SHEET_CORNER.toPx() }
         sheet.rest = fullHeight * SHEET_FRACTION
-        sheet.expanded = fullHeight - top - bottomGap
+        sheet.expanded = fullHeight - top - navGap
 
         // Приглушение чата идёт с той же пружиной; стащенная вниз карточка его ослабляет
         Box(
@@ -343,16 +369,17 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
             Box(
                 Modifier
                     .layout { measurable, _ ->
-                        val height = sheet.height.roundToInt()
+                        val gap = bottomGap()
+                        val height = minOf(sheet.height, fullHeight - top - gap).roundToInt()
                         val placeable = measurable.measure(Constraints.fixed(cardWidth.roundToInt(), height))
                         layout(fullWidth.roundToInt(), fullHeight.roundToInt()) {
-                            placeable.place(margin.roundToInt(), (fullHeight - bottomGap - height + sheet.pull).roundToInt())
+                            placeable.place(margin.roundToInt(), (fullHeight - gap - height + sheet.pull).roundToInt())
                         }
                     }
                     .graphicsLayer {
                         // Капля: от скрепки к своему месту, растёт и проявляется, из круга — в карточку
                         val m = morph.value
-                        val cardTop = fullHeight - bottomGap - size.height + sheet.pull
+                        val cardTop = fullHeight - bottomGap() - size.height + sheet.pull
                         val button = anchor().translate(-origin)
                         val from = if (button == Rect.Zero) Offset(margin + size.width - corner, cardTop + size.height) else button.center
                         val scale = lerp(DROP_SCALE, 1f, m)
@@ -374,6 +401,8 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                 val grid = rememberLazyGridState()
                 Column(Modifier.fillMaxSize()) {
                     SheetHeader(
+                        title = stringResource(if (page == AttachPage.Files) R.string.attach_file else R.string.attach_recents),
+                        selected = picked.size,
                         onClose = { close() },
                         modifier = Modifier.draggable(
                             headerDrag,
@@ -382,29 +411,48 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                             onDragStopped = { velocity -> settle(velocity) },
                         ),
                     )
-                    if (access == PhotoAccess.Partial) PartialAccessRow(onChange = askAccess)
-                    if (access == PhotoAccess.None) {
-                        NoAccess(
-                            onAllow = askAccess,
-                            onSystem = { close(actions.onSystemPicker) },
-                            onCamera = openCamera,
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize()) {
-                            PhotoGrid(
-                                photos,
-                                picked,
-                                grid,
-                                cameraCell = cameraCell,
+                    // Страницы вкладок растворяются одна в другую, как в Telegram iOS (#618)
+                    AnimatedContent(
+                        targetState = page,
+                        transitionSpec = { fadeIn(ReachMotion.defaultTween()) togetherWith fadeOut(ReachMotion.defaultTween()) },
+                        label = "attachPage",
+                    ) { shown ->
+                        when (shown) {
+                            AttachPage.Gallery -> Column(Modifier.fillMaxSize()) {
+                                if (access == PhotoAccess.Partial) PartialAccessRow(onChange = askAccess)
+                                if (access == PhotoAccess.None) {
+                                    NoAccess(
+                                        onAllow = askAccess,
+                                        onSystem = { close(actions.onSystemPicker) },
+                                        onCamera = openCamera,
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxSize()) {
+                                        PhotoGrid(
+                                            photos,
+                                            picked,
+                                            grid,
+                                            cameraCell = cameraCell,
+                                            bottomPadding = TabBarHeight + BOTTOM_EXTRA,
+                                            onToggle = { uri ->
+                                                if (uri in picked) picked.remove(uri) else if (picked.size < actions.maxPhotos) picked.add(uri)
+                                            },
+                                        )
+                                        photos?.let { MonthLabel(it, grid, visible = { sheet.expandFraction }, Modifier.align(Alignment.TopEnd)) }
+                                    }
+                                }
+                            }
+                            AttachPage.Files -> FilePage(
+                                recent = recentFiles,
                                 bottomPadding = TabBarHeight + BOTTOM_EXTRA,
-                                onToggle = { uri ->
-                                    if (uri in picked) picked.remove(uri) else if (picked.size < actions.maxPhotos) picked.add(uri)
-                                },
+                                onGallery = { close(actions.onSystemPicker) },
+                                onFiles = { close(actions.onFile) },
+                                onResend = { file -> close { actions.onResendFile(file) } },
                             )
-                            photos?.let { MonthLabel(it, grid, visible = { sheet.expandFraction }, Modifier.align(Alignment.TopEnd)) }
                         }
                     }
                 }
+                // С отмеченными фото вкладки превращаются в строку подписи с отправкой
                 AnimatedContent(
                     targetState = picked.isEmpty(),
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -415,18 +463,17 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                     label = "attachBottom",
                 ) { noneSelected ->
                     if (noneSelected) {
-                        AttachTabs(actions, onFile = { close(actions.onFile) }, onPoll = { poll -> close(poll) })
+                        AttachTabs(actions, page, onPage = { page = it }, onPoll = { poll -> close(poll) })
                     } else {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            AccentPillButton(
-                                stringResource(R.string.attach_send_count, picked.size),
-                                onClick = {
-                                    val uris = picked.toList()
-                                    close { actions.onSendPhotos(uris) }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                        CaptionBar(
+                            caption,
+                            onCaption = { caption = it },
+                            onSend = {
+                                val uris = picked.toList()
+                                val text = caption
+                                close { actions.onSendPhotos(uris, text) }
+                            },
+                        )
                     }
                 }
             }
@@ -441,7 +488,7 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                         cameraFull = false
                         camera.leaveFull()
                     },
-                    onShot = { file -> close { actions.onSendPhotos(listOf(Uri.fromFile(file))) } },
+                    onShot = { file -> close { actions.onSendPhotos(listOf(Uri.fromFile(file)), "") } },
                 )
             }
         }
@@ -460,21 +507,155 @@ private suspend fun SheetDrag.settleTo(height: Float, velocity: Float) = corouti
 
 private fun Context.cameraGranted() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
+/**
+ * Шапка шторки: ✕ слева, заголовок страницы по центру. С отмеченными фото рядом с ✕ вырастает
+ * синяя капсула «✓N», как в Telegram iOS (#618); заголовок при этом не сдвигается.
+ */
 @Composable
-private fun SheetHeader(onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PillIconButton(painterResource(R.drawable.ic_close), stringResource(R.string.close), onClose)
+private fun SheetHeader(title: String, selected: Int, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = ReachTheme.colors
+    Box(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         Text(
-            stringResource(R.string.attach_recents),
-            modifier = Modifier.weight(1f),
+            title,
+            modifier = Modifier.padding(horizontal = PillHeight * 2),
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
-            color = ReachTheme.colors.label,
+            color = colors.label,
+            maxLines = 1,
         )
-        Spacer(Modifier.width(PillHeight))
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            PillIconButton(painterResource(R.drawable.ic_close), stringResource(R.string.close), onClose)
+            // Число держим и на выходе, чтобы капсула не опустела раньше, чем погаснет
+            var shownCount by remember { mutableIntStateOf(1) }
+            if (selected > 0) shownCount = selected
+            val description = stringResource(R.string.attach_selected, shownCount)
+            AnimatedVisibility(
+                visible = selected > 0,
+                enter = fadeIn(ReachMotion.fastTween()) + scaleIn(ReachMotion.fastSpatial(), initialScale = COUNTER_SCALE),
+                exit = fadeOut(ReachMotion.fastTween()) + scaleOut(ReachMotion.fastTween(), targetScale = COUNTER_SCALE),
+            ) {
+                Row(
+                    Modifier
+                        .padding(start = 6.dp)
+                        .height(COUNTER_HEIGHT)
+                        .clip(CircleShape)
+                        .background(colors.accent)
+                        .padding(horizontal = 10.dp)
+                        .semantics { contentDescription = description },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.onAccent)
+                    Text(
+                        shownCount.toString(),
+                        modifier = Modifier.padding(start = 2.dp),
+                        color = colors.onAccent,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Строка подписи вместо вкладок, пока отмечены фото: поле на стекле и круглая «Отправить». */
+@Composable
+private fun CaptionBar(caption: String, onCaption: (String) -> Unit, onSend: () -> Unit) {
+    val colors = ReachTheme.colors
+    val sendDescription = stringResource(R.string.chat_send)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .heightIn(min = PillHeight)
+                .glass(RoundedCornerShape(PillHeight / 2))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val style = MaterialTheme.typography.bodyLarge
+            if (caption.isEmpty()) Text(stringResource(R.string.photo_caption_add), style = style, color = colors.secondaryLabel)
+            BasicTextField(
+                caption,
+                onCaption,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = style.copy(color = colors.label),
+                cursorBrush = SolidColor(colors.accent),
+                maxLines = CAPTION_MAX_LINES,
+            )
+        }
+        Box(
+            Modifier
+                .size(PillHeight)
+                .clip(CircleShape)
+                .background(colors.accent)
+                .clickable(role = Role.Button, onClick = onSend)
+                .semantics { contentDescription = sendDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_send), contentDescription = null, modifier = Modifier.size(22.dp), tint = colors.onAccent)
+        }
+    }
+}
+
+/**
+ * Страница «Файл» (#618): выбрать из галереи или из файлов системы и «Недавно отправленные файлы» —
+ * свои документы в этом чате; тап отправляет файл ещё раз.
+ */
+@Composable
+private fun FilePage(
+    recent: List<RecentFile>?,
+    bottomPadding: Dp,
+    onGallery: () -> Unit,
+    onFiles: () -> Unit,
+    onResend: (RecentFile) -> Unit,
+) {
+    val colors = ReachTheme.colors
+    val locale = LocalConfiguration.current.locales[0]
+    val dates = remember(locale) { GalleryDates(locale) }
+    LazyColumn(
+        Modifier.fillMaxSize().background(colors.groupedBackground).glassSource(),
+        contentPadding = PaddingValues(bottom = bottomPadding),
+    ) {
+        item(key = "pick") {
+            GroupedSection {
+                GroupedCell(
+                    stringResource(R.string.attach_pick_gallery),
+                    onClick = onGallery,
+                    icon = { Icon(painterResource(R.drawable.ic_photo), contentDescription = null, Modifier.size(24.dp), tint = colors.accent) },
+                    accent = true,
+                    chevron = false,
+                )
+                GroupedCell(
+                    stringResource(R.string.attach_pick_files),
+                    onClick = onFiles,
+                    icon = { Icon(painterResource(R.drawable.ic_document), contentDescription = null, Modifier.size(24.dp), tint = colors.accent) },
+                    accent = true,
+                    chevron = false,
+                    divider = false,
+                )
+            }
+        }
+        val files = recent.orEmpty()
+        if (files.isNotEmpty()) {
+            item(key = "recent") {
+                GroupedSection(header = stringResource(R.string.attach_recent_files)) {
+                    files.forEach { file ->
+                        FileRow(
+                            file.document,
+                            state = null,
+                            date = dates.short(file.date),
+                            sender = "",
+                            highlight = null,
+                            modifier = Modifier.fillMaxWidth().clickable { onResend(file) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -665,16 +846,17 @@ private fun MonthLabel(photos: List<RecentPhoto>, grid: LazyGridState, visible: 
 }
 
 @Composable
-private fun AttachTabs(actions: AttachActions, onFile: () -> Unit, onPoll: (() -> Unit) -> Unit) {
+private fun AttachTabs(actions: AttachActions, page: AttachPage, onPage: (AttachPage) -> Unit, onPoll: (() -> Unit) -> Unit) {
     val gallery = TabItem(painterResource(R.drawable.ic_photo), stringResource(R.string.attach_gallery))
     val file = TabItem(painterResource(R.drawable.ic_document), stringResource(R.string.attach_file))
     val poll = actions.onPoll?.let { TabItem(painterResource(R.drawable.ic_poll), stringResource(R.string.attach_poll)) }
     ReachTabBar(
         items = listOfNotNull(gallery, file, poll),
-        selected = 0,
+        selected = page.ordinal,
         onSelect = { index ->
             when (index) {
-                1 -> onFile()
+                0 -> onPage(AttachPage.Gallery)
+                1 -> onPage(AttachPage.Files)
                 2 -> actions.onPoll?.let(onPoll)
             }
         },
@@ -712,6 +894,10 @@ private const val SCRIM_ALPHA = 0.12f
 /** Скорость пальца, с которой отпущенная карточка летит дальше, а не к ближайшей высоте. */
 private val FLING_VELOCITY = 1200.dp
 private const val SWAP_SCALE = 0.92f
+/** Капсула «✓N» в шапке: высота и с какого масштаба вырастает. */
+private val COUNTER_HEIGHT = 30.dp
+private const val COUNTER_SCALE = 0.6f
+private const val CAPTION_MAX_LINES = 4
 private const val GRID_COLUMNS = 3
 private val GRID_GAP = 2.dp
 private val BADGE = 24.dp

@@ -551,12 +551,14 @@ fun ChatScreen(
     attachAnchor?.let { anchor ->
         AttachSheet(
             AttachActions(
-                onSendPhotos = viewModel::onPhotosPicked,
+                onSendPhotos = viewModel::sendPhotosNow,
                 onSystemPicker = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onFile = { filePicker.launch(arrayOf("*/*")) },
                 // В личных чатах опросов нет
                 onPoll = if (chat?.kind == ChatKind.Group || chat?.kind == ChatKind.Channel) ({ creatingPoll = true }) else null,
                 maxPhotos = MAX_PICKED_PHOTOS,
+                recentFiles = viewModel::recentSentFiles,
+                onResendFile = viewModel::resendFile,
             ),
             anchor = anchor,
             onDismiss = { attachAnchor = null },

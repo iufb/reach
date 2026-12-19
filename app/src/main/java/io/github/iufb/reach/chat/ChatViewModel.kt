@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import io.github.iufb.reach.notifications.VisibleChats
 import io.github.iufb.reach.stickers.canSendStickers
+import io.github.iufb.reach.chats.toInfo
 import org.drinkless.tdlib.TdApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -930,6 +931,33 @@ class ChatViewModel @Inject constructor(
         _fontNotice.compareAndSet(notice, null)
     }
 
+    /** Фото, отмеченные в скрепке, с подписью из её строки (#618): без отдельного экрана превью. */
+    fun sendPhotosNow(uris: List<Uri>, caption: String) {
+        onPhotosPicked(uris)
+        sendPhotos(caption, silent = false, spoiler = false)
+    }
+
+    /** Свои документы в этом чате, новые первыми: «Недавно отправленные файлы» в скрепке (#618). */
+    suspend fun recentSentFiles(): List<RecentFile> = runCatching {
+        td.send(TdApi.SearchChatMessages(chatId, scope.toTd(), "", null, 0, 0, RECENT_FILES_LIMIT, TdApi.SearchMessagesFilterDocument()))
+            .messages
+            .filter { it.isOutgoing }
+            .mapNotNull { message -> (message.content as? TdApi.MessageDocument)?.let { RecentFile(message.id, message.date, it.document.toInfo()) } }
+    }.onFailure { Log.w(TAG, "recent files failed", it) }.getOrDefault(emptyList())
+
+    /** Отправить уже отправленный файл ещё раз: TDLib берёт его по id, без новой загрузки. */
+    fun resendFile(file: RecentFile) {
+        val reply = _replyTo.value
+        _replyTo.value = null
+        viewModelScope.launch {
+            runCatching { history.sendDocument(TdApi.InputFileId(file.document.file.id), reply?.id, sendOptions()) }.onFailure {
+                Log.e(TAG, "resend file failed", it)
+                _replyTo.value = reply
+                _sendError.value = userErrors.message(it)
+            }
+        }
+    }
+
     /** Отправка файла, выбранного через системный выбор. */
     fun sendFile(uri: Uri) {
         val reply = _replyTo.value
@@ -1465,6 +1493,7 @@ class ChatViewModel @Inject constructor(
         const val EMOJI_EFFECT_TIMEOUT_MS = 6_000L
         const val PINNED_LIMIT = HistoryPrefetch.PINNED_LIMIT
         const val STOP_TIMEOUT_MS = 5_000L
+        const val RECENT_FILES_LIMIT = 30
         const val VIEW_DEBOUNCE_MS = 300L
         const val MENTION_DEBOUNCE_MS = 200L
         const val MENTION_LIMIT = 20
