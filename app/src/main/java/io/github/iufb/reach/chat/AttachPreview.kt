@@ -212,7 +212,7 @@ internal fun AttachPreview(
                 if (current != null) PreviewCheck(number) { onToggle(current) }
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding()) {
-                CaptionBar(caption, onCaption, onSend = { current?.let(onSend) })
+                CaptionBar(caption, onCaption, onSend = { current?.let(onSend) }, onDark = true)
             }
         }
     }

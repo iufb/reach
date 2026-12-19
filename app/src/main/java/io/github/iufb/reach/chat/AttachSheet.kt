@@ -599,9 +599,13 @@ private fun SheetHeader(title: String, selected: Int, onClose: () -> Unit, modif
     }
 }
 
-/** Строка подписи вместо вкладок, пока отмечены фото: поле на стекле и круглая «Отправить». */
+/**
+ * Строка подписи вместо вкладок, пока отмечены фото: поле на стекле и круглая «Отправить».
+ * [onDark] — поверх тёмного предпросмотра: поле полупрозрачное без стекла — размытие под ним там
+ * не видно, а пересчитывать его на каждом кадре свайпа дорого.
+ */
 @Composable
-internal fun CaptionBar(caption: String, onCaption: (String) -> Unit, onSend: () -> Unit) {
+internal fun CaptionBar(caption: String, onCaption: (String) -> Unit, onSend: () -> Unit, onDark: Boolean = false) {
     val colors = ReachTheme.colors
     val sendDescription = stringResource(R.string.chat_send)
     Row(
@@ -613,17 +617,24 @@ internal fun CaptionBar(caption: String, onCaption: (String) -> Unit, onSend: ()
             Modifier
                 .weight(1f)
                 .heightIn(min = PillHeight)
-                .glass(RoundedCornerShape(PillHeight / 2))
+                .then(
+                    if (onDark) {
+                        Modifier.clip(RoundedCornerShape(PillHeight / 2)).background(Color.White.copy(alpha = DARK_FIELD_ALPHA))
+                    } else {
+                        Modifier.glass(RoundedCornerShape(PillHeight / 2))
+                    },
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             val style = MaterialTheme.typography.bodyLarge
-            if (caption.isEmpty()) Text(stringResource(R.string.photo_caption_add), style = style, color = colors.secondaryLabel)
+            val hint = if (onDark) Color.White.copy(alpha = 0.6f) else colors.secondaryLabel
+            if (caption.isEmpty()) Text(stringResource(R.string.photo_caption_add), style = style, color = hint)
             BasicTextField(
                 caption,
                 onCaption,
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = style.copy(color = colors.label),
+                textStyle = style.copy(color = if (onDark) Color.White else colors.label),
                 cursorBrush = SolidColor(colors.accent),
                 maxLines = CAPTION_MAX_LINES,
             )
@@ -976,6 +987,7 @@ private val FLING_VELOCITY = 1200.dp
 private const val SWAP_SCALE = 0.92f
 /** Зона касания кружка выбора в углу ячейки. */
 private val BADGE_TOUCH = 44.dp
+private const val DARK_FIELD_ALPHA = 0.16f
 /** Капсула «✓N» в шапке: высота и с какого масштаба вырастает. */
 private val COUNTER_HEIGHT = 30.dp
 private const val COUNTER_SCALE = 0.6f
