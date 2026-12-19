@@ -36,8 +36,8 @@ android {
         applicationId = "io.github.iufb.reach"
         minSdk = 31
         targetSdk = 37
-        versionCode = 27
-        versionName = "0.21.0"
+        versionCode = 28
+        versionName = "0.21.1"
 
         buildConfigField("int", "TD_API_ID", tdApiId.toString())
         buildConfigField("String", "TD_API_HASH", "\"$tdApiHash\"")
