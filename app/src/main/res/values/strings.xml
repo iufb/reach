@@ -503,6 +503,7 @@
     <string name="attach_access_partial">Access to selected photos only</string>
     <string name="attach_access_change">Change</string>
     <string name="attach_photo_select">Select Photo</string>
+    <string name="attach_photo_preview">Preview</string>
     <string name="attach_photos_empty">No photos</string>
     <string name="photo_caption_add">Add a caption…</string>
     <string name="photo_page">%1$d of %2$d</string>

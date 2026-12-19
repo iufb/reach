@@ -1,6 +1,8 @@
 package io.github.iufb.reach.chat
 
 import android.Manifest
+import coil3.memory.MemoryCache
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import io.github.iufb.reach.ui.components.GroupedSection
 import io.github.iufb.reach.ui.components.GroupedCell
 import io.github.iufb.reach.gallery.GalleryDates
@@ -192,7 +194,7 @@ private fun Context.photoAccess(): PhotoAccess {
 }
 
 /** Фото из MediaStore и когда его добавили (секунды): для подписи месяца в раскрытой шторке. */
-private class RecentPhoto(val uri: Uri, val addedSec: Long)
+internal class RecentPhoto(val uri: Uri, val addedSec: Long)
 
 /**
  * Меню скрепки Telegram iOS (#611): плавающая карточка с сеткой последних фото и стеклянными
@@ -249,6 +251,11 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
     val picked = remember { mutableStateListOf<Uri>() }
     var page by remember { mutableStateOf(AttachPage.Gallery) }
     var caption by remember { mutableStateOf("") }
+    // Предпросмотр фото: индекс в списке; где сейчас ячейки фото и их миниатюры в кэше Coil
+    var previewIndex by remember { mutableStateOf<Int?>(null) }
+    val cellBounds = remember { HashMap<Uri, Rect>() }
+    val thumbKeys = remember { HashMap<Uri, MemoryCache.Key>() }
+    var gridBounds by remember { mutableStateOf(Rect.Zero) }
     val recentFiles by produceState<List<RecentFile>?>(null) { value = actions.recentFiles() }
     LaunchedEffect(Unit) {
         // Первый кадр сетки тяжёлый, а фото приходят из MediaStore чуть позже: пусть это случится, пока
@@ -299,6 +306,10 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
 
     // Перетаскивание: шапка тянет карточку сама, сетка — через вложенную прокрутку
     val sheet = remember { SheetDrag() }
+    val grid = rememberLazyGridState()
+    val toggle: (Uri) -> Unit = { uri ->
+        if (uri in picked) picked.remove(uri) else if (picked.size < actions.maxPhotos) picked.add(uri)
+    }
     var settleJob by remember { mutableStateOf<Job?>(null) }
     val fling = with(density) { FLING_VELOCITY.toPx() }
     fun settle(velocity: Float) {
@@ -398,7 +409,6 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                     // Тап по карточке не закрывает её
                     .clickable(remember { MutableInteractionSource() }, indication = null) {},
             ) {
-                val grid = rememberLazyGridState()
                 Column(Modifier.fillMaxSize()) {
                     SheetHeader(
                         title = stringResource(if (page == AttachPage.Files) R.string.attach_file else R.string.attach_recents),
@@ -434,9 +444,11 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                                             grid,
                                             cameraCell = cameraCell,
                                             bottomPadding = TabBarHeight + BOTTOM_EXTRA,
-                                            onToggle = { uri ->
-                                                if (uri in picked) picked.remove(uri) else if (picked.size < actions.maxPhotos) picked.add(uri)
-                                            },
+                                            onToggle = toggle,
+                                            onOpen = { index -> previewIndex = index },
+                                            cellBounds = cellBounds,
+                                            thumbKeys = thumbKeys,
+                                            modifier = Modifier.onGloballyPositioned { gridBounds = it.boundsInWindow() },
                                         )
                                         photos?.let { MonthLabel(it, grid, visible = { sheet.expandFraction }, Modifier.align(Alignment.TopEnd)) }
                                     }
@@ -491,6 +503,35 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                     onShot = { file -> close { actions.onSendPhotos(listOf(Uri.fromFile(file)), "") } },
                 )
             }
+        }
+        val previewPhotos = photos
+        val shownIndex = previewIndex
+        if (previewPhotos != null && shownIndex != null) {
+            AttachPreview(
+                photos = previewPhotos,
+                start = shownIndex,
+                picked = picked,
+                caption = caption,
+                onCaption = { caption = it },
+                // Ячейка годится, только пока её видно в сетке: иначе фото не во что садиться
+                cellBounds = { uri -> cellBounds[uri]?.takeIf { gridBounds.contains(it.center) }?.translate(-origin) },
+                thumbKeys = thumbKeys,
+                onShow = { index ->
+                    // Ряд 0 — камера и два первых фото, дальше по фото на элемент
+                    val item = if (index < 2) 0 else index - 1
+                    val visible = grid.layoutInfo.visibleItemsInfo
+                    val inside = visible.any { it.index == item } && item != visible.firstOrNull()?.index && item != visible.lastOrNull()?.index
+                    if (!inside) scope.launch { grid.scrollToItem(item) }
+                },
+                onToggle = toggle,
+                onSend = { current ->
+                    val uris = picked.toList().ifEmpty { listOf(current) }
+                    val text = caption
+                    previewIndex = null
+                    close { actions.onSendPhotos(uris, text) }
+                },
+                onClosed = { previewIndex = null },
+            )
         }
     }
 }
@@ -558,9 +599,13 @@ private fun SheetHeader(title: String, selected: Int, onClose: () -> Unit, modif
     }
 }
 
-/** Строка подписи вместо вкладок, пока отмечены фото: поле на стекле и круглая «Отправить». */
+/**
+ * Строка подписи вместо вкладок, пока отмечены фото: поле на стекле и круглая «Отправить».
+ * [onDark] — поверх тёмного предпросмотра: поле полупрозрачное без стекла — размытие под ним там
+ * не видно, а пересчитывать его на каждом кадре свайпа дорого.
+ */
 @Composable
-private fun CaptionBar(caption: String, onCaption: (String) -> Unit, onSend: () -> Unit) {
+internal fun CaptionBar(caption: String, onCaption: (String) -> Unit, onSend: () -> Unit, onDark: Boolean = false) {
     val colors = ReachTheme.colors
     val sendDescription = stringResource(R.string.chat_send)
     Row(
@@ -572,17 +617,24 @@ private fun CaptionBar(caption: String, onCaption: (String) -> Unit, onSend: () 
             Modifier
                 .weight(1f)
                 .heightIn(min = PillHeight)
-                .glass(RoundedCornerShape(PillHeight / 2))
+                .then(
+                    if (onDark) {
+                        Modifier.clip(RoundedCornerShape(PillHeight / 2)).background(Color.White.copy(alpha = DARK_FIELD_ALPHA))
+                    } else {
+                        Modifier.glass(RoundedCornerShape(PillHeight / 2))
+                    },
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             val style = MaterialTheme.typography.bodyLarge
-            if (caption.isEmpty()) Text(stringResource(R.string.photo_caption_add), style = style, color = colors.secondaryLabel)
+            val hint = if (onDark) Color.White.copy(alpha = 0.6f) else colors.secondaryLabel
+            if (caption.isEmpty()) Text(stringResource(R.string.photo_caption_add), style = style, color = hint)
             BasicTextField(
                 caption,
                 onCaption,
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = style.copy(color = colors.label),
+                textStyle = style.copy(color = if (onDark) Color.White else colors.label),
                 cursorBrush = SolidColor(colors.accent),
                 maxLines = CAPTION_MAX_LINES,
             )
@@ -716,15 +768,27 @@ private fun PhotoGrid(
     cameraCell: @Composable (Modifier) -> Unit,
     bottomPadding: Dp,
     onToggle: (Uri) -> Unit,
+    onOpen: (index: Int) -> Unit,
+    cellBounds: MutableMap<Uri, Rect>,
+    thumbKeys: MutableMap<Uri, MemoryCache.Key>,
+    modifier: Modifier = Modifier,
 ) {
     @Composable
-    fun cell(photo: RecentPhoto?, modifier: Modifier = Modifier) {
+    fun cell(photo: RecentPhoto?, index: Int, modifier: Modifier = Modifier) {
         if (photo == null) {
             PlaceholderCell(modifier)
         } else {
             // Номер читает только своя ячейка: отметка фото не перекомпонует всю сетку
             val number by remember(photo.uri, picked) { derivedStateOf { picked.indexOf(photo.uri).takeIf { it >= 0 }?.plus(1) } }
-            PhotoCell(photo.uri, number, modifier) { onToggle(photo.uri) }
+            DisposableEffect(photo.uri) { onDispose { cellBounds.remove(photo.uri) } }
+            PhotoCell(
+                photo.uri,
+                number,
+                modifier.onGloballyPositioned { cellBounds[photo.uri] = it.boundsInWindow() },
+                onOpen = { onOpen(index) },
+                onToggle = { onToggle(photo.uri) },
+                onThumb = { key -> thumbKeys[photo.uri] = key },
+            )
         }
     }
     // Пока MediaStore отвечает — те же клетки фоном, без пустого места и скачка
@@ -733,7 +797,7 @@ private fun PhotoGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(GRID_COLUMNS),
         state = state,
-        modifier = Modifier.fillMaxSize().glassSource(),
+        modifier = modifier.fillMaxSize().glassSource(),
         contentPadding = PaddingValues(bottom = bottomPadding),
         horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
         verticalArrangement = Arrangement.spacedBy(GRID_GAP),
@@ -744,15 +808,15 @@ private fun PhotoGrid(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GRID_GAP)) {
                 cameraCell(Modifier.weight(2f).aspectRatio(1f))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(GRID_GAP)) {
-                    if (loading || list.isNotEmpty()) cell(list.getOrNull(0))
-                    if (loading || list.size > 1) cell(list.getOrNull(1))
+                    if (loading || list.isNotEmpty()) cell(list.getOrNull(0), 0)
+                    if (loading || list.size > 1) cell(list.getOrNull(1), 1)
                 }
             }
         }
         if (loading) {
             items(PLACEHOLDER_CELLS, key = { "placeholder:$it" }) { PlaceholderCell() }
         } else {
-            items(list.drop(2), key = { it.uri.toString() }) { photo -> cell(photo) }
+            itemsIndexed(list.drop(2), key = { _, photo -> photo.uri.toString() }) { i, photo -> cell(photo, i + 2) }
         }
     }
 }
@@ -762,12 +826,24 @@ private fun PlaceholderCell(modifier: Modifier = Modifier) {
     Box(modifier.aspectRatio(1f).background(ReachTheme.colors.fill))
 }
 
-/** Миниатюра с кружком выбора в углу; [number] — порядковый номер среди отмеченных. */
+/**
+ * Миниатюра с кружком выбора в углу; [number] — порядковый номер среди отмеченных. Тап по фото —
+ * предпросмотр ([onOpen]), по кружку — отметка ([onToggle]), как в Telegram iOS. [onThumb] получает
+ * ключ миниатюры в кэше Coil: предпросмотр показывает её, пока грузится крупное фото.
+ */
 @Composable
-private fun PhotoCell(uri: Uri, number: Int?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PhotoCell(
+    uri: Uri,
+    number: Int?,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
+    onThumb: (MemoryCache.Key) -> Unit,
+) {
     val colors = ReachTheme.colors
     val context = LocalContext.current
     val description = stringResource(R.string.attach_photo_select)
+    val previewLabel = stringResource(R.string.attach_photo_preview)
     // Миниатюра проявляется поверх фона клетки, а не выскакивает
     val request = remember(uri) { ImageRequest.Builder(context).data(uri).crossfade(ReachMotion.FAST_MS).build() }
     // Отметка наливается пружиной; номер держим и на выходе, чтобы он не пропал раньше кружка
@@ -778,37 +854,51 @@ private fun PhotoCell(uri: Uri, number: Int?, modifier: Modifier = Modifier, onC
         modifier
             .aspectRatio(1f)
             .background(colors.fill)
-            .semantics {
-                contentDescription = description
-                selected = number != null
-            }
-            .clickable(role = Role.Checkbox, onClick = onClick),
+            .clickable(onClickLabel = previewLabel, role = Role.Image, onClick = onOpen),
     ) {
-        AsyncImage(model = request, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            onSuccess = { state -> state.result.memoryCacheKey?.let(onThumb) },
+        )
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(6.dp)
-                .size(BADGE)
-                .clip(CircleShape)
-                .background(colors.label.copy(alpha = 0.15f))
-                .border(1.5.dp, colors.onAccent, CircleShape),
-            contentAlignment = Alignment.Center,
+                // Кружок маленький, а попасть в него легко: касание ловит угол побольше
+                .size(BADGE_TOUCH)
+                .clickable(role = Role.Checkbox, onClick = onToggle)
+                .semantics {
+                    contentDescription = description
+                    selected = number != null
+                }
+                .padding(6.dp),
+            contentAlignment = Alignment.TopEnd,
         ) {
-            if (shown > 0f) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = shown
-                            scaleY = shown
-                            alpha = shown.coerceIn(0f, 1f)
-                        }
-                        .clip(CircleShape)
-                        .background(colors.accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(lastNumber.toString(), color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Box(
+                Modifier
+                    .size(BADGE)
+                    .clip(CircleShape)
+                    .background(colors.label.copy(alpha = 0.15f))
+                    .border(1.5.dp, colors.onAccent, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (shown > 0f) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = shown
+                                scaleY = shown
+                                alpha = shown.coerceIn(0f, 1f)
+                            }
+                            .clip(CircleShape)
+                            .background(colors.accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(lastNumber.toString(), color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -895,6 +985,9 @@ private const val SCRIM_ALPHA = 0.12f
 /** Скорость пальца, с которой отпущенная карточка летит дальше, а не к ближайшей высоте. */
 private val FLING_VELOCITY = 1200.dp
 private const val SWAP_SCALE = 0.92f
+/** Зона касания кружка выбора в углу ячейки. */
+private val BADGE_TOUCH = 44.dp
+private const val DARK_FIELD_ALPHA = 0.16f
 /** Капсула «✓N» в шапке: высота и с какого масштаба вырастает. */
 private val COUNTER_HEIGHT = 30.dp
 private const val COUNTER_SCALE = 0.6f
