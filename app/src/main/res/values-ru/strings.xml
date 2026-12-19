@@ -536,6 +536,7 @@
     <string name="attach_access_partial">Доступ только к выбранным фото</string>
     <string name="attach_access_change">Изменить</string>
     <string name="attach_photo_select">Выбрать фото</string>
+    <string name="attach_photo_preview">Просмотр</string>
     <string name="attach_photos_empty">Фото нет</string>
     <string name="photo_caption_add">Добавить подпись…</string>
     <string name="photo_page">%1$d из %2$d</string>
