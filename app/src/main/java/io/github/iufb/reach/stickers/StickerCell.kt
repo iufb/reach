@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,9 +33,10 @@ import kotlin.math.floor
 
 /**
  * Стикеры этой части экрана сейчас видны. Панель стикеров, собранная заранее за панелью эмодзи,
- * получает `false`: её анимации стоят и не тратят кадры.
+ * получает `false`: её анимации стоят и не тратят кадры. Не static: смена значения перекомпонует
+ * только ячейки стикеров, а не всю сетку.
  */
-val LocalStickersActive = staticCompositionLocalOf { true }
+val LocalStickersActive = compositionLocalOf { true }
 
 /**
  * Картинка стикера с прозрачностью, вписанная в [modifier]: сначала миниатюра (а без неё —
