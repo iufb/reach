@@ -63,7 +63,6 @@ import io.github.iufb.reach.ui.components.PillIconButton
 import io.github.iufb.reach.ui.components.ReachTopBar
 import io.github.iufb.reach.ui.components.SearchField
 import io.github.iufb.reach.ui.components.SheetHeader
-import io.github.iufb.reach.ui.components.SkeletonFadeMs
 import io.github.iufb.reach.ui.components.TabBarHeight
 import io.github.iufb.reach.ui.components.TopBarHeight
 import io.github.iufb.reach.ui.components.glassSource

@@ -81,7 +81,6 @@ import io.github.iufb.reach.ui.components.ReachTopBar
 import io.github.iufb.reach.ui.components.SearchButton
 import io.github.iufb.reach.ui.components.SkeletonBox
 import io.github.iufb.reach.ui.components.SkeletonCircleShape
-import io.github.iufb.reach.ui.components.SkeletonFadeMs
 import io.github.iufb.reach.ui.components.TabBarHeight
 import io.github.iufb.reach.ui.components.glassSource
 import io.github.iufb.reach.ui.components.rememberSkeletonVisible
