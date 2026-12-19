@@ -13,6 +13,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -94,8 +95,25 @@ class PhotoCamera(private val context: Context) {
     fun freeze() {
         frozen = shownView?.bitmap ?: frozen
     }
+    /**
+     * Пропорции потока превью в ориентации экрана, ширина к высоте. Экраны раскладывают `PreviewView`
+     * ровно в этих пропорциях: кадр тогда одинаков в ячейке и на весь экран (#621). По умолчанию CameraX
+     * даёт 4:3, в портрете — 3:4.
+     */
+    var aspect by mutableFloatStateOf(DEFAULT_ASPECT)
+        private set
+
     private val streaming = Observer<PreviewView.StreamState> { state ->
-        if (state == PreviewView.StreamState.STREAMING) frozen = null
+        if (state == PreviewView.StreamState.STREAMING) {
+            frozen = null
+            preview.resolutionInfo?.let { info ->
+                val size = info.resolution
+                if (size.width > 0 && size.height > 0) {
+                    val turned = info.rotationDegrees % 180 != 0
+                    aspect = if (turned) size.height.toFloat() / size.width else size.width.toFloat() / size.height
+                }
+            }
+        }
     }
 
     private fun route() {
@@ -179,5 +197,6 @@ class PhotoCamera(private val context: Context) {
     private companion object {
         const val TAG = "PhotoCamera"
         const val DIR = "upload/camera"
+        const val DEFAULT_ASPECT = 3f / 4f
     }
 }
