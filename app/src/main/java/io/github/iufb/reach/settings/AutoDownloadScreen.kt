@@ -1,5 +1,7 @@
 package io.github.iufb.reach.settings
 
+import io.github.iufb.reach.ui.components.TabItem
+import io.github.iufb.reach.ui.components.ReachTabBar
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,7 +40,6 @@ import io.github.iufb.reach.ui.components.GlassScope
 import io.github.iufb.reach.ui.components.GroupedCell
 import io.github.iufb.reach.ui.components.GroupedSection
 import io.github.iufb.reach.ui.components.ReachTopBar
-import io.github.iufb.reach.ui.components.SegmentedControl
 import io.github.iufb.reach.ui.components.SheetAction
 import io.github.iufb.reach.ui.components.TopBarHeight
 import io.github.iufb.reach.ui.components.glassSource
@@ -80,10 +81,11 @@ fun AutoDownloadScreen(onBack: () -> Unit, viewModel: AutoDownloadViewModel = hi
                     .navigationBarsPadding()
                     .padding(bottom = 16.dp),
             ) {
-                SegmentedControl(
-                    items = NetworkKind.entries.map { stringResource(it.label()) },
+                ReachTabBar(
+                    items = NetworkKind.entries.map { TabItem(null, stringResource(it.label())) },
                     selected = tab.ordinal,
                     onSelect = { tab = NetworkKind.entries[it] },
+                    compact = true,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 GroupedSection {

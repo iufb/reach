@@ -34,7 +34,7 @@ class MotionTokensTest {
     }
 
     private companion object {
-        const val MAX_TWEENS = 77
+        const val MAX_TWEENS = 76
         const val MAX_SPRINGS = 2
     }
 }
