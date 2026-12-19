@@ -489,8 +489,11 @@
     <string name="attach_camera">Camera</string>
     <string name="attach_camera_take">Take Photo</string>
     <string name="attach_recents">Recents</string>
+    <string name="attach_pick_gallery">Select from Gallery</string>
+    <string name="attach_pick_files">Select from Files</string>
+    <string name="attach_recent_files">Recently Sent Files</string>
+    <string name="attach_selected">%1$d selected</string>
     <string name="attach_gallery">Gallery</string>
-    <string name="attach_send_count">Send %1$d</string>
     <string name="attach_access_title">No access to photos</string>
     <string name="attach_access_text">Allow access to all photos or only selected ones, and they will appear here</string>
     <!-- Before Android 14 there is no access to selected photos only -->

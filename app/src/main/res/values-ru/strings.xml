@@ -522,8 +522,11 @@
     <string name="attach_camera">Камера</string>
     <string name="attach_camera_take">Сделать снимок</string>
     <string name="attach_recents">Недавние</string>
+    <string name="attach_pick_gallery">Выбрать из галереи</string>
+    <string name="attach_pick_files">Выбрать из файлов</string>
+    <string name="attach_recent_files">Недавно отправленные файлы</string>
+    <string name="attach_selected">Выбрано: %1$d</string>
     <string name="attach_gallery">Галерея</string>
-    <string name="attach_send_count">Отправить %1$d</string>
     <string name="attach_access_title">Нет доступа к фото</string>
     <string name="attach_access_text">Разрешите доступ ко всем фото или только к выбранным — они появятся здесь</string>
     <!-- До Android 14 доступа только к выбранным фото нет -->
