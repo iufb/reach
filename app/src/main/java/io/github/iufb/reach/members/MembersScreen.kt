@@ -1,5 +1,7 @@
 package io.github.iufb.reach.members
 
+import io.github.iufb.reach.ui.components.TabItem
+import io.github.iufb.reach.ui.components.ReachTabBar
 import io.github.iufb.reach.ui.components.LocalToasts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
@@ -37,7 +39,6 @@ import io.github.iufb.reach.ui.components.GroupedRow
 import io.github.iufb.reach.ui.components.ListScreen
 import io.github.iufb.reach.ui.components.PillIconButton
 import io.github.iufb.reach.ui.components.SearchField
-import io.github.iufb.reach.ui.components.SegmentedControl
 import io.github.iufb.reach.ui.components.SheetAction
 import io.github.iufb.reach.ui.components.groupedItems
 import io.github.iufb.reach.ui.components.rememberSkeletonVisible
@@ -93,10 +94,11 @@ fun MembersScreen(
         },
     ) {
         item(key = "tabs") {
-            SegmentedControl(
-                items = tabs.map { stringResource(it.label()) },
+            ReachTabBar(
+                items = tabs.map { TabItem(null, stringResource(it.label())) },
                 selected = tabs.indexOf(filter).coerceAtLeast(0),
                 onSelect = { viewModel.filter.value = tabs[it] },
+                compact = true,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }

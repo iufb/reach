@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -103,7 +104,8 @@ import kotlinx.coroutines.launch
  * без перекраски — аватар на вкладке «Настройки».
  */
 class TabItem(
-    val icon: Painter,
+    /** `null` — вкладка из одной подписи (сегменты, #612). */
+    val icon: Painter?,
     val label: String,
     val badge: Int = 0,
     val image: (@Composable () -> Unit)? = null,
@@ -132,6 +134,12 @@ fun ReachTabBar(
     onDragSelect: (Int) -> Unit = onSelect,
     /** Панель появляется с линзой-пузырём, который гаснет: продолжение перетаскивания с прошлого экрана. */
     enterAsGlass: Boolean = false,
+    /**
+     * Сегментный переключатель вместо нижней панели (#612): та же стеклянная капсула и линза, но ниже,
+     * без отступа под навигационную полосу и без «печенья»; вкладка со значком показывает только значок,
+     * подпись уходит в описание для TalkBack. Ширину и отступы задаёт [modifier].
+     */
+    compact: Boolean = false,
 ) {
     val colors = ReachTheme.colors
     // Положение и ширина каждой вкладки в ряду: по ним ездит линза
@@ -148,6 +156,9 @@ fun ReachTabBar(
     val iconScale = remember { Animatable(1f) }
     var bouncing by remember { mutableIntStateOf(-1) }
     val animated = rememberAnimationsEnabled()
+    // Насколько пузырь линзы больше вкладки: в низкой капсуле — меньше
+    val growX = if (compact) COMPACT_GROW_X else LENS_GROW_X
+    val growY = if (compact) COMPACT_GROW_Y else LENS_GROW_Y
     // Печенье под значком при посадке линзы (#551): секунды с начала, COOKIE_DONE — не видно
     val cookie = remember { Animatable(COOKIE_DONE) }
     var cookieIndex by remember { mutableIntStateOf(-1) }
@@ -291,9 +302,8 @@ fun ReachTabBar(
     Box(
         modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .height(TabBarHeight)
+            .then(if (compact) Modifier else Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp))
+            .height(if (compact) COMPACT_HEIGHT else TabBarHeight)
             .graphicsLayer {
                 val s = 1f + CAPSULE_SWELL * glassness()
                 scaleX = s
@@ -307,7 +317,7 @@ fun ReachTabBar(
                 if (lensSpan().second <= 0f) return@drawBehind
                 val g = glassness()
                 val pad = INNER_PAD.toPx()
-                val r = lensRect(g, size.height - pad * 2, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx()).translate(Offset(pad, pad))
+                val r = lensRect(g, size.height - pad * 2, growX.toPx(), growY.toPx()).translate(Offset(pad, pad))
                 val lens = fillPath.setLens(r, jelly * g, jellyPhase)
                 drawPath(lens, lerp(restFill, glassFill, g))
                 val d = dim.value * (1f - g)
@@ -316,7 +326,7 @@ fun ReachTabBar(
                 // пол-оборота и растворяется (как у кнопки отправки, #528)
                 val t = cookie.value
                 val tab = bounds.getOrNull(cookieIndex)
-                if (t < COOKIE_DONE && tab != null) {
+                if (t < COOKIE_DONE && tab != null && !compact) {
                     val radius = COOKIE_RADIUS.toPx() * springProgress(t)
                     val turn = 1f - (1f - minOf(1f, t / COOKIE_TURN_S)).let { it * it * it }
                     val alpha = if (t < COOKIE_FADE_AT) COOKIE_ALPHA
@@ -385,7 +395,7 @@ fun ReachTabBar(
                     renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null &&
                         g > 0f && lensSpan().second > 0f
                     ) {
-                        val r = lensRect(g, size.height, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx())
+                        val r = lensRect(g, size.height, growX.toPx(), growY.toPx())
                         shader.setFloatUniform("lens", r.left, r.top, r.right, r.bottom)
                         shader.setFloatUniform("strength", g)
                         RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
@@ -399,12 +409,13 @@ fun ReachTabBar(
             TabsRow(
                 items,
                 selected,
+                compact,
                 colors.label,
                 iconScaleOf,
                 Modifier.drawWithContent {
                     if (lensSpan().second <= 0f) return@drawWithContent drawContent()
                     val g = glassness()
-                    val r = lensRect(g, size.height, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx())
+                    val r = lensRect(g, size.height, growX.toPx(), growY.toPx())
                     val path = baseClip.setLens(r, jelly * g, jellyPhase)
                     clipPath(path, ClipOp.Difference) { this@drawWithContent.drawContent() }
                 },
@@ -413,12 +424,16 @@ fun ReachTabBar(
                     .onPlaced { if (index < bounds.size) bounds[index] = it.positionInParent().x to it.size.width.toFloat() }
                     .clip(RoundedCornerShape(percent = 50))
                     .clickable(interactionSource = pressed[index], indication = null, role = Role.Tab) { onSelect(index) }
-                    .semantics { this.selected = index == selected }
+                    .semantics {
+                        this.selected = index == selected
+                        if (items[index].labelHidden(compact)) contentDescription = items[index].label
+                    }
             }
             // Тот же ряд акцентным цветом, видимый только под линзой
             TabsRow(
                 items,
                 selected,
+                compact,
                 colors.accent,
                 iconScaleOf,
                 Modifier
@@ -426,7 +441,7 @@ fun ReachTabBar(
                     .drawWithContent {
                         if (lensSpan().second <= 0f) return@drawWithContent
                         val g = glassness()
-                        val r = lensRect(g, size.height, LENS_GROW_X.toPx(), LENS_GROW_Y.toPx())
+                        val r = lensRect(g, size.height, growX.toPx(), growY.toPx())
                         val path = accentClip.setLens(r, jelly * g, jellyPhase)
                         // Стекло-лупа: под пузырём вкладки крупнее (на любом Android, без шейдера)
                         val zoom = 1f + LENS_ZOOM * glassness()
@@ -445,6 +460,7 @@ fun ReachTabBar(
 private fun TabsRow(
     items: List<TabItem>,
     selected: Int,
+    compact: Boolean,
     tint: Color,
     iconScale: (Int) -> Float,
     modifier: Modifier,
@@ -465,16 +481,17 @@ private fun TabsRow(
                     },
                 ) {
                     val image = item.image
+                    val icon = item.icon
                     if (image != null) {
                         Box(Modifier.size(26.dp).clip(CircleShape)) { image() }
-                    } else {
-                        Icon(item.icon, contentDescription = null, Modifier.size(26.dp), tint = tint)
+                    } else if (icon != null) {
+                        Icon(icon, contentDescription = null, Modifier.size(if (compact) COMPACT_ICON else 26.dp), tint = tint)
                     }
                     if (item.badge > 0) Badge(item.badge, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp))
                 }
-                Text(
+                if (!item.labelHidden(compact)) Text(
                     item.label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelSmall,
                     fontWeight = if (index == selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = tint,
                     maxLines = 1,
@@ -483,6 +500,9 @@ private fun TabsRow(
         }
     }
 }
+
+/** В сегменте со значком подпись не рисуется — только читается TalkBack. */
+private fun TabItem.labelHidden(compact: Boolean) = compact && (icon != null || image != null)
 
 /** Красный счётчик на значке вкладки. */
 @Composable
@@ -588,6 +608,11 @@ half4 main(float2 p) {
 """
 
 private val INNER_PAD = 4.dp
+/** Сегментный переключатель (#612): высота капсулы, значок и рост пузыря линзы. */
+private val COMPACT_HEIGHT = 40.dp
+private val COMPACT_ICON = 22.dp
+private val COMPACT_GROW_X = 8.dp
+private val COMPACT_GROW_Y = 5.dp
 // Пузырь заметно больше вкладки и выходит за капсулу сверху и снизу, как на записи iOS (#371)
 private val LENS_GROW_X = 14.dp
 private val LENS_GROW_Y = 9.dp

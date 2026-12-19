@@ -1,5 +1,8 @@
 package io.github.iufb.reach.chat
 
+import androidx.compose.ui.res.painterResource
+import io.github.iufb.reach.ui.components.TabItem
+import io.github.iufb.reach.ui.components.ReachTabBar
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -45,7 +48,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.iufb.reach.R
 import io.github.iufb.reach.emoji.EmojiPanel
-import io.github.iufb.reach.ui.components.SegmentedControl
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -326,10 +328,12 @@ private fun PanelTabs(
         }
         if (showTabs) {
             val tabs = PanelTab.entries
-            SegmentedControl(
-                items = tabs.map { stringResource(it.label) },
+            // Стеклянная капсула с линзой, как нижняя панель (#612): только значки, подписи — для TalkBack
+            ReachTabBar(
+                items = tabs.map { TabItem(painterResource(it.icon), stringResource(it.label)) },
                 selected = tabs.indexOf(tab),
                 onSelect = { onTabChange(tabs[it]) },
+                compact = true,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
@@ -347,6 +351,12 @@ private val PanelTab.label: Int
     get() = when (this) {
         PanelTab.Emoji -> R.string.emoji_open
         PanelTab.Stickers -> R.string.stickers_tab
+    }
+
+private val PanelTab.icon: Int
+    get() = when (this) {
+        PanelTab.Emoji -> R.drawable.ic_emoji
+        PanelTab.Stickers -> R.drawable.ic_sticker
     }
 
 /** Вкладка «Стикеры» до сетки (#289). */
@@ -394,7 +404,7 @@ internal fun yieldingBlockPx(fromPx: Int, imePx: Int, sourcePx: Int, targetPx: I
 private val DEFAULT_HEIGHT = 340.dp
 private val SEARCH_HEIGHT = 112.dp
 private val CORNER = 20.dp
-private val TABS_WIDTH = 220.dp
+private val TABS_WIDTH = 132.dp
 private const val REVEAL_MS = 250
 
 /** Сколько панель ждёт, что клавиатура начнёт выезжать; не начала — клавиатуры не будет (аппаратная). */
