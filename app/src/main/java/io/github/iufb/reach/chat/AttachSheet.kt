@@ -9,55 +9,85 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,21 +96,19 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import io.github.iufb.reach.R
 import io.github.iufb.reach.media.PhotoCamera
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import android.util.Log
 import io.github.iufb.reach.ui.components.AccentPillButton
 import io.github.iufb.reach.ui.components.GlassScope
 import io.github.iufb.reach.ui.components.PillHeight
@@ -89,10 +117,21 @@ import io.github.iufb.reach.ui.components.PillTextButton
 import io.github.iufb.reach.ui.components.ReachTabBar
 import io.github.iufb.reach.ui.components.TabBarHeight
 import io.github.iufb.reach.ui.components.TabItem
+import io.github.iufb.reach.ui.components.glass
 import io.github.iufb.reach.ui.components.glassSource
+import io.github.iufb.reach.ui.components.rememberAnimationsEnabled
+import io.github.iufb.reach.ui.theme.ReachMotion
 import io.github.iufb.reach.ui.theme.ReachTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Что делать со скрепкой: фото из сетки, системная галерея, файл, опрос (`null` — недоступен). */
 internal class AttachActions(
@@ -127,38 +166,53 @@ private fun Context.photoAccess(): PhotoAccess {
     }
 }
 
+/** Фото из MediaStore и когда его добавили (секунды): для подписи месяца в раскрытой шторке. */
+private class RecentPhoto(val uri: Uri, val addedSec: Long)
+
 /**
- * Меню скрепки Telegram iOS: шторка с сеткой последних фото и стеклянными вкладками внизу
- * (Галерея / Файл / Опрос). Тап по фото отмечает его номером; с отмеченными вместо вкладок —
- * «Отправить N», дальше привычное превью с подписью ([SendPhotosDialog]).
+ * Меню скрепки Telegram iOS (#611): плавающая карточка с сеткой последних фото и стеклянными
+ * вкладками внизу (Галерея / Файл / Опрос). Вырастает каплей из скрепки [anchor] и при любом закрытии
+ * втекает обратно. [anchor] — рамка скрепки в координатах окна; читается на каждом кадре, потому что
+ * скрепка едет вниз вместе с уходящей клавиатурой. Карточка тянется пальцем: вверх — на весь экран
+ * (с подписью месяца над сеткой), вниз — закрыть. Тап по фото отмечает его номером; с отмеченными
+ * вместо вкладок — «Отправить N», дальше привычное превью с подписью ([SendPhotosDialog]).
+ *
+ * Рисуется поверх экрана чата, а не отдельным окном: приглушение фона и карточка идут одной пружиной.
  */
 @Composable
-internal fun AttachSheet(actions: AttachActions, onDismiss: () -> Unit) {
+internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val colors = ReachTheme.colors
-    val shown = remember { MutableTransitionState(false) }
-    LaunchedEffect(Unit) { shown.targetState = true }
-    // Закрытие — сначала шторка уезжает, потом действие (файл, опрос) и снятие диалога
-    var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val animated = rememberAnimationsEnabled()
+    val dismiss by rememberUpdatedState(onDismiss)
+
+    // 0 — капля в скрепке, 1 — карточка на месте (пружина открытия чуть перелетает 1)
+    val morph = remember { Animatable(0f) }
+    var settled by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
-    fun close(then: (() -> Unit)? = null) {
-        afterClose = then
-        closing = true
-        shown.targetState = false
+    LaunchedEffect(Unit) {
+        if (animated) morph.animateTo(1f, ReachMotion.defaultSpatial()) else morph.snapTo(1f)
+        settled = true
     }
-    LaunchedEffect(shown.isIdle, shown.currentState) {
-        if (closing && shown.isIdle && !shown.currentState) {
-            onDismiss()
-            afterClose?.invoke()
+    // Закрытие — сначала карточка втекает в скрепку, потом действие (файл, опрос, отправка)
+    fun close(then: (() -> Unit)? = null) {
+        if (closing) return
+        closing = true
+        scope.launch {
+            if (animated) morph.animateTo(0f, ReachMotion.defaultEffects()) else morph.snapTo(0f)
+            dismiss()
+            then?.invoke()
         }
     }
 
     var access by remember { mutableStateOf(context.photoAccess()) }
-    // Доступ могли поменять в настройках системы, пока шторка открыта
+    // Доступ могли поменять в настройках системы, пока шторка открыта; перечитываем фото, только если он сменился
     var reloads by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
-        access = context.photoAccess()
-        reloads++
+        val now = context.photoAccess()
+        if (now != access) access = now
         onPauseOrDispose { }
     }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -168,12 +222,15 @@ internal fun AttachSheet(actions: AttachActions, onDismiss: () -> Unit) {
     val askAccess = {
         request.launch(photoPermissions)
     }
-    val photos by produceState<List<Uri>?>(null, access, reloads) {
+    val photos by produceState<List<RecentPhoto>?>(null, access, reloads) {
         value = if (access == PhotoAccess.None) emptyList() else withContext(Dispatchers.IO) { context.contentResolver.recentPhotos() }
     }
     val picked = remember { mutableStateListOf<Uri>() }
 
-    // Камера в первой ячейке (#421): открывается, когда шторка доехала, и отпускается при закрытии
+    // Слой шторки в окне: рамки скрепки и ячейки камеры приходят в координатах окна
+    var origin by remember { mutableStateOf(Offset.Zero) }
+
+    // Камера в первой ячейке (#421): открывается, когда карточка встала на место, и отпускается при закрытии
     val lifecycleOwner = LocalLifecycleOwner.current
     val camera = remember { PhotoCamera(context) }
     var cameraGranted by remember { mutableStateOf(context.cameraGranted()) }
@@ -183,9 +240,8 @@ internal fun AttachSheet(actions: AttachActions, onDismiss: () -> Unit) {
         cameraGranted = granted
         if (granted) cameraFull = true
     }
-    val sheetOpen = shown.isIdle && shown.currentState && !closing
-    LaunchedEffect(cameraGranted, sheetOpen) {
-        if (cameraGranted && sheetOpen) runCatching { camera.open(lifecycleOwner) }.onFailure { Log.w("AttachSheet", "camera failed", it) }
+    LaunchedEffect(cameraGranted, settled, closing) {
+        if (cameraGranted && settled && !closing) runCatching { camera.open(lifecycleOwner) }.onFailure { Log.w("AttachSheet", "camera failed", it) }
     }
     LaunchedEffect(closing) { if (closing) camera.close() }
     DisposableEffect(camera) { onDispose { camera.close() } }
@@ -207,70 +263,168 @@ internal fun AttachSheet(actions: AttachActions, onDismiss: () -> Unit) {
         )
     }
 
-    Dialog(
-        onDismissRequest = { close() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
+    // Перетаскивание: шапка тянет карточку сама, сетка — через вложенную прокрутку
+    val sheet = remember { SheetDrag() }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    val fling = with(density) { FLING_VELOCITY.toPx() }
+    fun settle(velocity: Float) {
+        settleJob?.cancel()
+        when (sheet.target(velocity, fling)) {
+            SheetTarget.Close -> close()
+            SheetTarget.Rest -> settleJob = scope.launch { sheet.settleTo(sheet.rest, velocity) }
+            SheetTarget.Expanded -> settleJob = scope.launch { sheet.settleTo(sheet.expanded, velocity) }
+        }
+    }
+    fun drag(delta: Float): Float {
+        if (closing) return 0f
+        settleJob?.cancel()
+        return sheet.dragBy(delta)
+    }
+    val gridScroll = remember(sheet) {
+        object : NestedScrollConnection {
+            // Вверх — сначала растёт карточка, потом листается сетка; стащенную вниз карточку палец ведёт сам
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y >= 0f && sheet.pull <= 0f) return Offset.Zero
+                return Offset(0f, drag(available.y))
+            }
+
+            // Сетка уже наверху, а палец тянет вниз — карточка сжимается и уезжает
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                return Offset(0f, drag(available.y))
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (closing || !sheet.moving) return Velocity.Zero
+                settle(available.y)
+                return available
+            }
+        }
+    }
+    val headerDrag = rememberDraggableState { delta -> drag(delta) }
+
+    BackHandler(enabled = !closing) { close() }
+
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
+        val fullWidth = constraints.maxWidth.toFloat()
+        val fullHeight = constraints.maxHeight.toFloat()
+        val margin = with(density) { SHEET_MARGIN.toPx() }
+        val top = WindowInsets.statusBars.getTop(density) + margin
+        val bottomGap = WindowInsets.navigationBars.getBottom(density) + margin
+        val cardWidth = fullWidth - margin * 2
+        val corner = with(density) { SHEET_CORNER.toPx() }
+        sheet.rest = fullHeight * SHEET_FRACTION
+        sheet.expanded = fullHeight - top - bottomGap
+
+        // Приглушение чата идёт с той же пружиной; стащенная вниз карточка его ослабляет
         Box(
-            Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { close() },
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            AnimatedVisibility(shown, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-                GlassScope {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(SHEET_FRACTION)
-                            .clip(RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER))
-                            .background(colors.background)
-                            // Тап по шторке не закрывает её
-                            .clickable(remember { MutableInteractionSource() }, indication = null) {},
-                    ) {
-                        Column(Modifier.fillMaxSize()) {
-                            SheetHeader(onClose = { close() })
-                            if (access == PhotoAccess.Partial) PartialAccessRow(onChange = askAccess)
-                            val bottomInset = TabBarHeight + BOTTOM_EXTRA + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                            when {
-                                access == PhotoAccess.None -> NoAccess(
-                                    onAllow = askAccess,
-                                    onSystem = { close(actions.onSystemPicker) },
-                                    onCamera = openCamera,
-                                )
-                                photos == null -> Unit
-                                else -> PhotoGrid(
-                                    photos.orEmpty(),
-                                    picked,
-                                    cameraCell = cameraCell,
-                                    bottomPadding = bottomInset,
-                                    onToggle = { uri ->
-                                        if (uri in picked) picked.remove(uri) else if (picked.size < actions.maxPhotos) picked.add(uri)
-                                    },
-                                )
-                            }
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val shown = morph.value.coerceIn(0f, 1f) * (1f - sheet.pull / sheet.rest.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    drawRect(Color.Black, alpha = SCRIM_ALPHA * shown)
+                }
+                .clickable(remember { MutableInteractionSource() }, indication = null) { close() },
+        )
+        GlassScope {
+            Box(
+                Modifier
+                    .layout { measurable, _ ->
+                        val height = sheet.height.roundToInt()
+                        val placeable = measurable.measure(Constraints.fixed(cardWidth.roundToInt(), height))
+                        layout(fullWidth.roundToInt(), fullHeight.roundToInt()) {
+                            placeable.place(margin.roundToInt(), (fullHeight - bottomGap - height + sheet.pull).roundToInt())
                         }
-                        Box(Modifier.align(Alignment.BottomCenter)) {
-                            if (picked.isEmpty()) {
-                                AttachTabs(actions, onFile = { close(actions.onFile) }, onPoll = { poll -> close(poll) })
-                            } else {
-                                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                    AccentPillButton(
-                                        stringResource(R.string.attach_send_count, picked.size),
-                                        onClick = {
-                                            val uris = picked.toList()
-                                            close { actions.onSendPhotos(uris) }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            }
+                    }
+                    .graphicsLayer {
+                        // Капля: от скрепки к своему месту, растёт и проявляется, из круга — в карточку
+                        val m = morph.value
+                        val cardTop = fullHeight - bottomGap - size.height + sheet.pull
+                        val button = anchor().translate(-origin)
+                        val from = if (button == Rect.Zero) Offset(margin + size.width - corner, cardTop + size.height) else button.center
+                        val scale = lerp(DROP_SCALE, 1f, m)
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = (from.x - (margin + size.width / 2f)) * (1f - m)
+                        translationY = (from.y - (cardTop + size.height / 2f)) * (1f - m)
+                        alpha = (m / DROP_FADE).coerceIn(0f, 1f)
+                        shape = RoundedCornerShape(lerp(min(size.width, size.height) / 2f, corner, m.coerceIn(0f, 1f)))
+                        clip = true
+                    }
+                    .background(colors.background)
+                    // Карточка уже над навигационной полосой: панели внутри не добавляют её отступ
+                    .consumeWindowInsets(WindowInsets.navigationBars)
+                    .nestedScroll(gridScroll)
+                    // Тап по карточке не закрывает её
+                    .clickable(remember { MutableInteractionSource() }, indication = null) {},
+            ) {
+                val grid = rememberLazyGridState()
+                Column(Modifier.fillMaxSize()) {
+                    SheetHeader(
+                        onClose = { close() },
+                        modifier = Modifier.draggable(
+                            headerDrag,
+                            Orientation.Vertical,
+                            enabled = !closing,
+                            onDragStopped = { velocity -> settle(velocity) },
+                        ),
+                    )
+                    if (access == PhotoAccess.Partial) PartialAccessRow(onChange = askAccess)
+                    if (access == PhotoAccess.None) {
+                        NoAccess(
+                            onAllow = askAccess,
+                            onSystem = { close(actions.onSystemPicker) },
+                            onCamera = openCamera,
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize()) {
+                            PhotoGrid(
+                                photos,
+                                picked,
+                                grid,
+                                cameraCell = cameraCell,
+                                bottomPadding = TabBarHeight + BOTTOM_EXTRA,
+                                onToggle = { uri ->
+                                    if (uri in picked) picked.remove(uri) else if (picked.size < actions.maxPhotos) picked.add(uri)
+                                },
+                            )
+                            photos?.let { MonthLabel(it, grid, visible = { sheet.expandFraction }, Modifier.align(Alignment.TopEnd)) }
+                        }
+                    }
+                }
+                AnimatedContent(
+                    targetState = picked.isEmpty(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    transitionSpec = {
+                        (fadeIn(ReachMotion.fastTween()) + scaleIn(ReachMotion.fastSpatial(), initialScale = SWAP_SCALE)) togetherWith
+                            fadeOut(ReachMotion.fastTween())
+                    },
+                    label = "attachBottom",
+                ) { noneSelected ->
+                    if (noneSelected) {
+                        AttachTabs(actions, onFile = { close(actions.onFile) }, onPoll = { poll -> close(poll) })
+                    } else {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            AccentPillButton(
+                                stringResource(R.string.attach_send_count, picked.size),
+                                onClick = {
+                                    val uris = picked.toList()
+                                    close { actions.onSendPhotos(uris) }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
             }
-            if (cameraFull) {
+        }
+        if (cameraFull) {
+            // После снимка камера гаснет вместе с уходящей в скрепку карточкой
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = morph.value.coerceIn(0f, 1f) }) {
                 FullScreenCamera(
                     camera,
-                    from = cameraFrom,
+                    from = cameraFrom.translate(-origin),
                     onClosed = {
                         cameraFull = false
                         camera.leaveFull()
@@ -282,12 +436,22 @@ internal fun AttachSheet(actions: AttachActions, onDismiss: () -> Unit) {
     }
 }
 
+/** Доехать до высоты [height] с отпущенной скоростью пальца [velocity]; стащенная вниз карточка возвращается. */
+private suspend fun SheetDrag.settleTo(height: Float, velocity: Float) = coroutineScope {
+    if (pull > 0f) launch { animate(pull, 0f, animationSpec = ReachMotion.defaultEffects()) { value, _ -> pull = value } }
+    // Палец вверх (скорость меньше нуля) — высота растёт
+    val start = this@settleTo.height
+    animate(start, height, initialVelocity = if (pull > 0f) 0f else -velocity, animationSpec = ReachMotion.defaultSpatial()) { value, _ ->
+        heightOrNaN = value
+    }
+}
+
 private fun Context.cameraGranted() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-private fun SheetHeader(onClose: () -> Unit) {
+private fun SheetHeader(onClose: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PillIconButton(painterResource(R.drawable.ic_close), stringResource(R.string.close), onClose)
@@ -352,43 +516,70 @@ private fun NoAccess(onAllow: () -> Unit, onSystem: () -> Unit, onCamera: () -> 
 
 @Composable
 private fun PhotoGrid(
-    photos: List<Uri>,
+    photos: List<RecentPhoto>?,
     picked: List<Uri>,
+    state: LazyGridState,
     cameraCell: @Composable (Modifier) -> Unit,
-    bottomPadding: androidx.compose.ui.unit.Dp,
+    bottomPadding: Dp,
     onToggle: (Uri) -> Unit,
 ) {
     @Composable
-    fun cell(uri: Uri, modifier: Modifier = Modifier) {
-        val number = picked.indexOf(uri).takeIf { it >= 0 }?.plus(1)
-        PhotoCell(uri, number, modifier) { onToggle(uri) }
+    fun cell(photo: RecentPhoto?, modifier: Modifier = Modifier) {
+        if (photo == null) {
+            PlaceholderCell(modifier)
+        } else {
+            // Номер читает только своя ячейка: отметка фото не перекомпонует всю сетку
+            val number by remember(photo.uri, picked) { derivedStateOf { picked.indexOf(photo.uri).takeIf { it >= 0 }?.plus(1) } }
+            PhotoCell(photo.uri, number, modifier) { onToggle(photo.uri) }
+        }
     }
+    // Пока MediaStore отвечает — те же клетки фоном, без пустого места и скачка
+    val loading = photos == null
+    val list = photos.orEmpty()
     LazyVerticalGrid(
         columns = GridCells.Fixed(GRID_COLUMNS),
+        state = state,
         modifier = Modifier.fillMaxSize().glassSource(),
         contentPadding = PaddingValues(bottom = bottomPadding),
         horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
         verticalArrangement = Arrangement.spacedBy(GRID_GAP),
+        userScrollEnabled = !loading,
     ) {
         // Как в Telegram iOS: камера 2×2 слева, справа — два первых фото столбиком
         item(key = "camera", span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GRID_GAP)) {
                 cameraCell(Modifier.weight(2f).aspectRatio(1f))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(GRID_GAP)) {
-                    photos.getOrNull(0)?.let { cell(it) }
-                    photos.getOrNull(1)?.let { cell(it) }
+                    if (loading || list.isNotEmpty()) cell(list.getOrNull(0))
+                    if (loading || list.size > 1) cell(list.getOrNull(1))
                 }
             }
         }
-        items(photos.drop(2), key = { it.toString() }) { uri -> cell(uri) }
+        if (loading) {
+            items(PLACEHOLDER_CELLS, key = { "placeholder:$it" }) { PlaceholderCell() }
+        } else {
+            items(list.drop(2), key = { it.uri.toString() }) { photo -> cell(photo) }
+        }
     }
+}
+
+@Composable
+private fun PlaceholderCell(modifier: Modifier = Modifier) {
+    Box(modifier.aspectRatio(1f).background(ReachTheme.colors.fill))
 }
 
 /** Миниатюра с кружком выбора в углу; [number] — порядковый номер среди отмеченных. */
 @Composable
 private fun PhotoCell(uri: Uri, number: Int?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = ReachTheme.colors
+    val context = LocalContext.current
     val description = stringResource(R.string.attach_photo_select)
+    // Миниатюра проявляется поверх фона клетки, а не выскакивает
+    val request = remember(uri) { ImageRequest.Builder(context).data(uri).crossfade(ReachMotion.FAST_MS).build() }
+    // Отметка наливается пружиной; номер держим и на выходе, чтобы он не пропал раньше кружка
+    val shown by animateFloatAsState(if (number != null) 1f else 0f, ReachMotion.fastSpatial(), label = "pick")
+    var lastNumber by remember { mutableIntStateOf(0) }
+    if (number != null) lastNumber = number
     Box(
         modifier
             .aspectRatio(1f)
@@ -399,27 +590,66 @@ private fun PhotoCell(uri: Uri, number: Int?, modifier: Modifier = Modifier, onC
             }
             .clickable(role = Role.Checkbox, onClick = onClick),
     ) {
-        AsyncImage(model = uri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        AsyncImage(model = request, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(6.dp)
                 .size(BADGE)
                 .clip(CircleShape)
-                .then(
-                    if (number != null) {
-                        Modifier.background(colors.accent)
-                    } else {
-                        Modifier.background(colors.label.copy(alpha = 0.15f)).border(1.5.dp, colors.onAccent, CircleShape)
-                    },
-                ),
+                .background(colors.label.copy(alpha = 0.15f))
+                .border(1.5.dp, colors.onAccent, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (number != null) {
-                Text(number.toString(), color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (shown > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = shown
+                            scaleY = shown
+                            alpha = shown.coerceIn(0f, 1f)
+                        }
+                        .clip(CircleShape)
+                        .background(colors.accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(lastNumber.toString(), color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
+}
+
+/**
+ * Месяц верхних видимых фото, как в Telegram iOS: стеклянная плашка в углу сетки, видна, пока
+ * шторка раскрыта ([visible] — доля раскрытия, читается при отрисовке).
+ */
+@Composable
+private fun MonthLabel(photos: List<RecentPhoto>, grid: LazyGridState, visible: () -> Float, modifier: Modifier = Modifier) {
+    val locale = LocalConfiguration.current.locales[0]
+    val formatter = remember(locale) { DateTimeFormatter.ofPattern("LLLL yyyy", locale) }
+    val seconds by remember(photos) {
+        derivedStateOf {
+            // Нулевой элемент — ряд камеры с двумя первыми фото, дальше по фото на элемент со сдвигом 2
+            val index = grid.firstVisibleItemIndex
+            (if (index == 0) photos.firstOrNull() else photos.getOrNull(index + 1))?.addedSec
+        }
+    }
+    val sec = seconds ?: return
+    val text = remember(sec, formatter) {
+        formatter.format(Instant.ofEpochSecond(sec).atZone(ZoneId.systemDefault())).replaceFirstChar { it.titlecase(locale) }
+    }
+    Text(
+        text,
+        modifier = modifier
+            .padding(8.dp)
+            .graphicsLayer { alpha = visible() }
+            .glass(CircleShape)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = ReachTheme.colors.label,
+    )
 }
 
 @Composable
@@ -440,23 +670,39 @@ private fun AttachTabs(actions: AttachActions, onFile: () -> Unit, onPoll: (() -
 }
 
 /** Последние фото устройства (или те, к которым дан доступ), новые первыми. */
-private fun ContentResolver.recentPhotos(): List<Uri> {
+private fun ContentResolver.recentPhotos(): List<RecentPhoto> {
     val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
     val args = Bundle().apply {
         putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.Images.Media.DATE_ADDED))
         putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
         putInt(ContentResolver.QUERY_ARG_LIMIT, RECENT_LIMIT)
     }
-    return query(collection, arrayOf(MediaStore.Images.Media._ID), args, null)?.use { cursor ->
+    val columns = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED)
+    return query(collection, columns, args, null)?.use { cursor ->
         val id = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-        buildList { while (cursor.moveToNext()) add(ContentUris.withAppendedId(collection, cursor.getLong(id))) }
+        val added = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+        buildList {
+            while (cursor.moveToNext()) add(RecentPhoto(ContentUris.withAppendedId(collection, cursor.getLong(id)), cursor.getLong(added)))
+        }
     }.orEmpty()
 }
 
+/** Обычная высота карточки — доля экрана; вверх тянется до статус-бара. */
 private const val SHEET_FRACTION = 0.62f
-private val SHEET_CORNER = 20.dp
+/** Карточка плавает: отступ от краёв экрана и над навигационной полосой. */
+private val SHEET_MARGIN = 8.dp
+private val SHEET_CORNER = 28.dp
+/** Каким маленьким капля появляется у скрепки и за какую долю пути проявляется. */
+private const val DROP_SCALE = 0.2f
+private const val DROP_FADE = 0.35f
+/** Лёгкое приглушение чата вместо тёмной шторки. */
+private const val SCRIM_ALPHA = 0.12f
+/** Скорость пальца, с которой отпущенная карточка летит дальше, а не к ближайшей высоте. */
+private val FLING_VELOCITY = 1200.dp
+private const val SWAP_SCALE = 0.92f
 private const val GRID_COLUMNS = 3
 private val GRID_GAP = 2.dp
 private val BADGE = 24.dp
 private val BOTTOM_EXTRA = 16.dp
 private const val RECENT_LIMIT = 300
+private const val PLACEHOLDER_CELLS = 15

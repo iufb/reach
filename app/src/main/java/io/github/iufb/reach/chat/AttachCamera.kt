@@ -3,8 +3,6 @@ package io.github.iufb.reach.chat
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,20 +30,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.iufb.reach.R
 import io.github.iufb.reach.media.PhotoCamera
+import io.github.iufb.reach.ui.theme.ReachMotion
 import kotlinx.coroutines.launch
 import java.io.File
-import kotlin.math.roundToInt
 
 /** Новый `PreviewView` для превью камеры: TextureView — обрезается по ячейке и анимируется. */
 internal fun cameraPreviewView(context: android.content.Context) = PreviewView(context).apply {
@@ -85,7 +81,7 @@ internal fun CameraCell(
 }
 
 /**
- * Камера на весь экран: раскрывается из ячейки [from] (координаты окна), сворачивается обратно в неё.
+ * Камера на весь экран: раскрывается из ячейки [from] (координаты родителя), сворачивается обратно в неё.
  * Сверху — закрыть и вспышка, снизу — спуск и смена камеры. Снимок уходит в [onShot].
  */
 @Composable
@@ -97,24 +93,30 @@ internal fun FullScreenCamera(
 ) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(EXPAND_MS, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, ReachMotion.defaultTween()) }
     val collapse: () -> Unit = {
         scope.launch {
-            progress.animateTo(0f, tween(EXPAND_MS, easing = FastOutSlowInEasing))
+            progress.animateTo(0f, ReachMotion.defaultTween())
             onClosed()
         }
     }
     BackHandler(onBack = collapse)
     Box(
         Modifier
-            .layout { measurable, constraints ->
-                // Прямоугольник между ячейкой и всем экраном
+            .fillMaxSize()
+            // Слой во весь экран, видна только рамка между ячейкой и экраном: без перестройки
+            // разметки на каждом кадре, превью камеры не меряется заново (#611)
+            .graphicsLayer {
                 val p = progress.value
-                val width = lerp(from.width, constraints.maxWidth.toFloat(), p).roundToInt()
-                val height = lerp(from.height, constraints.maxHeight.toFloat(), p).roundToInt()
-                val placeable = measurable.measure(Constraints.fixed(width, height))
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    placeable.place(IntOffset(lerp(from.left, 0f, p).roundToInt(), lerp(from.top, 0f, p).roundToInt()))
+                clip = true
+                shape = GenericShape { area, _ ->
+                    val rect = Rect(
+                        lerp(from.left, 0f, p),
+                        lerp(from.top, 0f, p),
+                        lerp(from.right, area.width, p),
+                        lerp(from.bottom, area.height, p),
+                    )
+                    addRect(rect)
                 }
             }
             .background(Color.Black)
@@ -195,5 +197,4 @@ private fun Shutter(enabled: Boolean, onClick: () -> Unit) {
     )
 }
 
-private const val EXPAND_MS = 280
 private val SHUTTER = 76.dp

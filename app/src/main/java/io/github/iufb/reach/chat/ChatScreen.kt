@@ -318,20 +318,8 @@ fun ChatScreen(
         StickerSetSheet(setId, onDismiss = viewModel::dismissStickerSet, onSend = if (canSendStickers) ({ viewModel.sendSticker(it) }) else null)
     }
     var creatingPoll by remember { mutableStateOf(false) }
-    var attaching by remember { mutableStateOf(false) }
-    if (attaching) {
-        AttachSheet(
-            AttachActions(
-                onSendPhotos = viewModel::onPhotosPicked,
-                onSystemPicker = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                onFile = { filePicker.launch(arrayOf("*/*")) },
-                // В личных чатах опросов нет
-                onPoll = if (chat?.kind == ChatKind.Group || chat?.kind == ChatKind.Channel) ({ creatingPoll = true }) else null,
-                maxPhotos = MAX_PICKED_PHOTOS,
-            ),
-            onDismiss = { attaching = false },
-        )
-    }
+    // Рамка скрепки: из неё вырастает шторка вложений (#611); `null` — шторка закрыта
+    var attachAnchor by remember { mutableStateOf<(() -> Rect)?>(null) }
     val pollMaxOptions by viewModel.pollMaxOptions.collectAsStateWithLifecycle()
     if (creatingPoll) {
         CreatePollDialog(
@@ -421,7 +409,7 @@ fun ChatScreen(
                     viewModel::onDraftChange, viewModel::onFormat, viewModel::send, viewModel::cancelReply, viewModel::cancelEdit,
                     focusRequest, mentionSuggestions, viewModel::onMentionQuery, viewModel::pickMention,
                     linkPreview, viewModel::dismissLinkPreview,
-                    onAttach = { attaching = true },
+                    onAttach = { anchor -> attachAnchor = anchor },
                     voice = if (videoMode && canSendVideoNotes) {
                         // Кружок: та же кнопка и полоска записи; «стоп» — предпросмотр в круге над лентой
                         VoiceInput(
@@ -559,6 +547,21 @@ fun ChatScreen(
         modelNeed = modelNeed,
         onJump = viewModel::jumpTo,
     )
+    // Поверх всего экрана чата, не отдельным окном: фон и карточка движутся одной пружиной (#611)
+    attachAnchor?.let { anchor ->
+        AttachSheet(
+            AttachActions(
+                onSendPhotos = viewModel::onPhotosPicked,
+                onSystemPicker = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onFile = { filePicker.launch(arrayOf("*/*")) },
+                // В личных чатах опросов нет
+                onPoll = if (chat?.kind == ChatKind.Group || chat?.kind == ChatKind.Channel) ({ creatingPoll = true }) else null,
+                maxPhotos = MAX_PICKED_PHOTOS,
+            ),
+            anchor = anchor,
+            onDismiss = { attachAnchor = null },
+        )
+    }
     }
 }
 
