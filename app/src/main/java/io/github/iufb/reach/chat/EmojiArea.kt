@@ -11,6 +11,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.core.Animatable
+import io.github.iufb.reach.ui.theme.ReachMotion
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -320,9 +325,11 @@ private fun PanelTabs(
                 .nestedScroll(connection),
         ) {
             CompositionLocalProvider(LocalPanelBottomInset provides if (floating) TABS_BLOCK else 0.dp) {
-                when (tab) {
-                    PanelTab.Emoji -> emojiContent()
-                    PanelTab.Stickers -> stickerContent()
+                PanelSwap(tab) { shown ->
+                    when (shown) {
+                        PanelTab.Emoji -> emojiContent()
+                        PanelTab.Stickers -> stickerContent()
+                    }
                 }
             }
         }
@@ -343,6 +350,51 @@ private fun PanelTabs(
                     .padding(top = 2.dp, bottom = 6.dp)
                     .width(TABS_WIDTH),
             )
+        }
+    }
+}
+
+/**
+ * Плавная подмена содержимого вкладки: старое уезжает в сторону и гаснет, новое въезжает с той стороны,
+ * где его вкладка в переключателе. Новое сначала собирается невидимым, и анимация стартует, когда
+ * пройдут его тяжёлые первые кадры (сетка стикеров): иначе она теряла начало и выглядела рывком.
+ * После перехода уходящее содержимое убирается — анимированные стикеры не крутятся за кадром.
+ */
+@Composable
+private fun PanelSwap(tab: PanelTab, content: @Composable (PanelTab) -> Unit) {
+    var shown by remember { mutableStateOf(tab) }
+    var leaving by remember { mutableStateOf<PanelTab?>(null) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(tab) {
+        if (tab == shown) return@LaunchedEffect
+        leaving = shown
+        shown = tab
+        progress.snapTo(0f)
+        repeat(SWAP_WAIT_FRAMES) { withFrameNanos { } }
+        progress.animateTo(1f, ReachMotion.defaultSpatial())
+        leaving = null
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+        val shift = constraints.maxWidth * SWAP_SHIFT
+        // Вперёд — к вкладке правее: новое въезжает справа
+        val direction = if (shown.ordinal > (leaving ?: shown).ordinal) 1f else -1f
+        // Один и тот же вызов для обеих вкладок, по ключу: уходящее не пересоздаётся, а доигрывает
+        listOfNotNull(leaving, shown).forEach { panel ->
+            key(panel) {
+                val incoming = panel == shown
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val p = progress.value
+                        if (incoming) {
+                            translationX = direction * shift * (1f - p)
+                            alpha = p.coerceIn(0f, 1f)
+                        } else {
+                            translationX = -direction * shift * p
+                            alpha = (1f - p * SWAP_FADE_SPEED).coerceIn(0f, 1f)
+                        }
+                    },
+                ) { content(panel) }
+            }
         }
     }
 }
@@ -416,3 +468,8 @@ private const val YIELD_MAX_MS = 2000L
 /** Плашка вкладок с отступами: высота сегментов (36) + 2 сверху + 6 снизу. */
 private val TABS_BLOCK = 44.dp
 private const val TABS_SHOW_MS = 180
+/** Подмена вкладок: насколько (доля ширины) сдвигается содержимое и сколько кадров ждать сборки нового. */
+private const val SWAP_SHIFT = 0.18f
+private const val SWAP_WAIT_FRAMES = 2
+/** Уходящее гаснет быстрее, чем проявляется новое: не просвечивают друг сквозь друга. */
+private const val SWAP_FADE_SPEED = 1.6f
