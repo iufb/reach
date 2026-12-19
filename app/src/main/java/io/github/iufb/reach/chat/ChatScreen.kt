@@ -975,8 +975,11 @@ internal class MessageInteractions(
 /** Когда никто ничего не делает: статус собеседника, участники группы, подписчики канала. */
 @Composable
 private fun headerSubtitle(chat: Chat, header: HeaderInfo): String = when (chat.kind) {
-    ChatKind.Private, ChatKind.Secret ->
+    ChatKind.Private, ChatKind.Secret -> if (header.isBot) {
+        stringResource(R.string.status_bot)
+    } else {
         header.userStatus?.let { userStatusText(it) } ?: stringResource(R.string.chat_kind_private)
+    }
     ChatKind.Group -> if (header.memberCount > 0) {
         val members = pluralStringResource(R.plurals.members, header.memberCount, header.memberCount)
         if (header.onlineCount > 1) stringResource(R.string.group_online, members, header.onlineCount) else members
