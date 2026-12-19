@@ -517,8 +517,8 @@ internal fun AttachSheet(actions: AttachActions, anchor: () -> Rect, onDismiss: 
                 cellBounds = { uri -> cellBounds[uri]?.takeIf { gridBounds.contains(it.center) }?.translate(-origin) },
                 thumbKeys = thumbKeys,
                 onShow = { index ->
-                    // Ряд 0 — камера и два первых фото, дальше по фото на элемент
-                    val item = if (index < 2) 0 else index - 1
+                    // Элемент 0 — камера и первые фото, дальше по фото на элемент
+                    val item = if (index < HEAD_PHOTOS) 0 else index - HEAD_PHOTOS + 1
                     val visible = grid.layoutInfo.visibleItemsInfo
                     val inside = visible.any { it.index == item } && item != visible.firstOrNull()?.index && item != visible.lastOrNull()?.index
                     if (!inside) scope.launch { grid.scrollToItem(item) }
@@ -803,20 +803,38 @@ private fun PhotoGrid(
         verticalArrangement = Arrangement.spacedBy(GRID_GAP),
         userScrollEnabled = !loading,
     ) {
-        // Как в Telegram iOS: камера 2×2 слева, справа — два первых фото столбиком
+        // Камера — столбец в две плитки высотой, справа — четыре первых фото квадратом 2×2 (#633)
         item(key = "camera", span = { GridItemSpan(maxLineSpan) }) {
+            val gap = with(LocalDensity.current) { GRID_GAP.roundToPx() }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GRID_GAP)) {
-                cameraCell(Modifier.weight(2f).aspectRatio(1f))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(GRID_GAP)) {
-                    if (loading || list.isNotEmpty()) cell(list.getOrNull(0), 0)
-                    if (loading || list.size > 1) cell(list.getOrNull(1), 1)
+                cameraCell(
+                    Modifier.weight(1f).layout { measurable, constraints ->
+                        val width = constraints.maxWidth
+                        val height = width * 2 + gap
+                        val placeable = measurable.measure(Constraints.fixed(width, height))
+                        layout(width, height) { placeable.place(0, 0) }
+                    },
+                )
+                Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(GRID_GAP)) {
+                    for (row in 0 until 2) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(GRID_GAP)) {
+                            for (column in 0 until 2) {
+                                val index = row * 2 + column
+                                if (loading || index < list.size) {
+                                    cell(list.getOrNull(index), index, Modifier.weight(1f))
+                                } else {
+                                    Box(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
         if (loading) {
             items(PLACEHOLDER_CELLS, key = { "placeholder:$it" }) { PlaceholderCell() }
         } else {
-            itemsIndexed(list.drop(2), key = { _, photo -> photo.uri.toString() }) { i, photo -> cell(photo, i + 2) }
+            itemsIndexed(list.drop(HEAD_PHOTOS), key = { _, photo -> photo.uri.toString() }) { i, photo -> cell(photo, i + HEAD_PHOTOS) }
         }
     }
 }
@@ -915,9 +933,9 @@ private fun MonthLabel(photos: List<RecentPhoto>, grid: LazyGridState, visible: 
     val formatter = remember(locale) { DateTimeFormatter.ofPattern("LLLL yyyy", locale) }
     val seconds by remember(photos) {
         derivedStateOf {
-            // Нулевой элемент — ряд камеры с двумя первыми фото, дальше по фото на элемент со сдвигом 2
+            // Нулевой элемент — камера с первыми фото, дальше по фото на элемент
             val index = grid.firstVisibleItemIndex
-            (if (index == 0) photos.firstOrNull() else photos.getOrNull(index + 1))?.addedSec
+            (if (index == 0) photos.firstOrNull() else photos.getOrNull(index + HEAD_PHOTOS - 1))?.addedSec
         }
     }
     val sec = seconds ?: return
@@ -987,6 +1005,8 @@ private val FLING_VELOCITY = 1200.dp
 private const val SWAP_SCALE = 0.92f
 /** Зона касания кружка выбора в углу ячейки. */
 private val BADGE_TOUCH = 44.dp
+/** Фото рядом с камерой, в первом элементе сетки. */
+private const val HEAD_PHOTOS = 4
 private const val DARK_FIELD_ALPHA = 0.16f
 /** Капсула «✓N» в шапке: высота и с какого масштаба вырастает. */
 private val COUNTER_HEIGHT = 30.dp

@@ -356,7 +356,7 @@ private val PanelTab.label: Int
 private val PanelTab.icon: Int
     get() = when (this) {
         PanelTab.Emoji -> R.drawable.ic_emoji
-        PanelTab.Stickers -> R.drawable.ic_sticker
+        PanelTab.Stickers -> R.drawable.ic_cat
     }
 
 /** Вкладка «Стикеры» до сетки (#289). */

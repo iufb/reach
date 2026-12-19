@@ -150,14 +150,19 @@ internal fun FullScreenCamera(
         val screenWidth = constraints.maxWidth.toFloat()
         val screenHeight = constraints.maxHeight.toFloat()
         val aspect = camera.aspect
-        val full = coverSize(screenWidth, screenHeight, aspect)
-        // Рамка между ячейкой и экраном на шаге p
+        // На весь экран — кадр потока целиком, вписанный по ширине, сверху и снизу чёрные поля. Растянуть
+        // его по высоте экрана — значит обрезать бока и приблизить кадр (владелец, #633)
+        val target = fitRect(Size(aspect, 1f), screenWidth, screenHeight)
+        val full = target.size
+        // Рамка между ячейкой и кадром на весь экран на шаге p
         fun frame(p: Float) = Rect(
-            lerp(from.left, 0f, p),
-            lerp(from.top, 0f, p),
-            lerp(from.right, screenWidth, p),
-            lerp(from.bottom, screenHeight, p),
+            lerp(from.left, target.left, p),
+            lerp(from.top, target.top, p),
+            lerp(from.right, target.right, p),
+            lerp(from.bottom, target.bottom, p),
         )
+        // Чёрные поля вокруг кадра проявляются вместе с раскрытием
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }.background(Color.Black))
         Box(
             Modifier
                 .fillMaxSize()
