@@ -194,7 +194,7 @@ private fun Context.photoAccess(): PhotoAccess {
 }
 
 /** Фото из MediaStore и когда его добавили (секунды): для подписи месяца в раскрытой шторке. */
-private class RecentPhoto(val uri: Uri, val addedSec: Long)
+internal class RecentPhoto(val uri: Uri, val addedSec: Long)
 
 /**
  * Меню скрепки Telegram iOS (#611): плавающая карточка с сеткой последних фото и стеклянными
