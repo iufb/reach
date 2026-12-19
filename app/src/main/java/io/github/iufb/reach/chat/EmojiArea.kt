@@ -357,7 +357,7 @@ private fun PanelTabs(
 /**
  * Плавная подмена содержимого вкладки: старое уезжает в сторону и гаснет, новое въезжает с той стороны,
  * где его вкладка в переключателе. Новое сначала собирается невидимым, и анимация стартует, когда
- * пройдут его тяжёлые первые кадры (сетка стикеров): иначе она теряла начало и выглядела рывком.
+ * пройдут его тяжёлые первые кадры ([awaitLightFrames], сетка стикеров): иначе она теряла начало и выглядела рывком.
  * После перехода уходящее содержимое убирается — анимированные стикеры не крутятся за кадром.
  */
 @Composable
@@ -370,7 +370,7 @@ private fun PanelSwap(tab: PanelTab, content: @Composable (PanelTab) -> Unit) {
         leaving = shown
         shown = tab
         progress.snapTo(0f)
-        repeat(SWAP_WAIT_FRAMES) { withFrameNanos { } }
+        awaitLightFrames()
         progress.animateTo(1f, ReachMotion.defaultSpatial())
         leaving = null
     }
@@ -396,6 +396,23 @@ private fun PanelSwap(tab: PanelTab, content: @Composable (PanelTab) -> Unit) {
                 ) { content(panel) }
             }
         }
+    }
+}
+
+/**
+ * Ждать, пока новое содержимое соберётся: два кадра подряд не дольше [LIGHT_FRAME_NS], но не дольше
+ * [SWAP_WAIT_MAX_NS]. Сетка стикеров собирается почти секунду кадрами по 80–300 мс — пружина за это
+ * время доигрывала бы впустую, и стикеры появлялись скачком.
+ */
+private suspend fun awaitLightFrames() {
+    val start = withFrameNanos { it }
+    var last = start
+    var light = 0
+    while (light < SWAP_LIGHT_FRAMES) {
+        val now = withFrameNanos { it }
+        light = if (now - last <= LIGHT_FRAME_NS) light + 1 else 0
+        last = now
+        if (now - start >= SWAP_WAIT_MAX_NS) return
     }
 }
 
@@ -470,6 +487,9 @@ private val TABS_BLOCK = 44.dp
 private const val TABS_SHOW_MS = 180
 /** Подмена вкладок: насколько (доля ширины) сдвигается содержимое и сколько кадров ждать сборки нового. */
 private const val SWAP_SHIFT = 0.18f
-private const val SWAP_WAIT_FRAMES = 2
+private const val SWAP_LIGHT_FRAMES = 2
+/** Лёгкий кадр — не дольше полутора кадров при 60 Гц. */
+private const val LIGHT_FRAME_NS = 25_000_000L
+private const val SWAP_WAIT_MAX_NS = 500_000_000L
 /** Уходящее гаснет быстрее, чем проявляется новое: не просвечивают друг сквозь друга. */
 private const val SWAP_FADE_SPEED = 1.6f
